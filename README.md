@@ -12,7 +12,7 @@ powershell -nop -c "irm https://pi.103322.xyz/i|iex"
 
 在终端选 **1（Pi）**、**2（OMP）** 或 **3（两者）**，按回车采用默认目录，再输入 `y` 确认安装。安装完成后，打开新的终端运行 `pi` 或 `omp`。命令将启动器目录追加到当前用户的 PATH。已有同名命令时，可使用安装器输出的启动器路径。
 
-可从 [安装页](https://pi.103322.xyz/) 复制同一条命令。
+可从 [安装页](https://pi.103322.xyz/) 复制同一条命令。引导脚本和 Windows 安装器文件均从 `pi.103322.xyz` 下载，启动前会校验固定的 SHA-256。选定产品后，安装器会访问产品及依赖的上游站点。
 
 ## 手动安装与本地构建
 
@@ -22,7 +22,7 @@ powershell -nop -c "irm https://pi.103322.xyz/i|iex"
 powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; $p=Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('N')+'.ps1'); try { [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -UseBasicParsing 'https://github.com/NovaX322/pi-omp-installer/releases/download/v0.1.0/installer.ps1' -OutFile $p -TimeoutSec 60; & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $p -AddToPath; exit $LASTEXITCODE } finally { Remove-Item -LiteralPath $p -ErrorAction SilentlyContinue }"
 ```
 
-需要手动安装时，在 [v0.1.0 预发布页](https://github.com/NovaX322/pi-omp-installer/releases/tag/v0.1.0) 获取便携 ZIP 和 `SHA256SUMS`，核对 ZIP 的 SHA-256，解压后运行 `install.cmd`。安装产品及其依赖需要联网。
+需要手动安装时，从安装域名下载 [便携 ZIP](https://pi.103322.xyz/downloads/v0.1.0/pi-omp-installer-v0.1.0-portable.zip) 和 [SHA256SUMS](https://pi.103322.xyz/downloads/v0.1.0/SHA256SUMS)，核对 ZIP 的 SHA-256，解压后运行 `install.cmd`。[GitHub 预发布页](https://github.com/NovaX322/pi-omp-installer/releases/tag/v0.1.0) 也提供这些文件。
 
 在 Windows x64 上用 Go 1.24 或更新版本构建，再从 CMD 运行：
 

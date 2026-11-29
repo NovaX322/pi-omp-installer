@@ -1,27 +1,58 @@
 const repository = 'https://github.com/NovaX322/pi-omp-installer';
 const release = 'v0.1.0';
-const downloads = `${repository}/releases/download/${release}`;
 const origin = 'https://pi.103322.xyz';
-const bootstrapURL = `${downloads}/installer.ps1`;
-const bootstrapSHA256 = 'fb86e72803e958d0f16514f8edab26df4a863a2aecb6fe6e92b98cc150a990f5';
+const releasePath = `/downloads/${release}/`;
+const downloads = `${origin}${releasePath}`;
 const command = `powershell -nop -c "irm ${origin}/i|iex"`;
 
-const wrapper = `# Fetch the pinned Windows installer and verify it before launching.
-$ErrorActionPreference = 'Stop'
-$ProgressPreference = 'SilentlyContinue'
-$folder = Join-Path ([IO.Path]::GetTempPath()) ('pi-omp-entry-' + [guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $folder | Out-Null
-try {
+const amd64Name = 'pi-omp-installer-windows-amd64.exe';
+const arm64Name = 'pi-omp-installer-windows-arm64.exe';
+const zipName = `pi-omp-installer-${release}-portable.zip`;
+const assets = new Map([
+  [amd64Name, '8c3f0cc9163ca3f5d05bba3c7df3dbe890860f18c38fcff72957b8704463bc30'],
+  [arm64Name, 'b29f6d2da1ca92caa96da86b24cdc8ee26a3cd3c30f6210c38871458fa1414e7'],
+  [zipName, 'f1d71e93ee5d291970586b1cf31ed951ad52555780521e1e5823911c06a8637a'],
+  ['SHA256SUMS', 'ee37c9b8585c798702ff41c22e4dfd794518dcb29df531b6061be1fe674b8ade'],
+]);
+
+const wrapper = `# Download the pinned release from the installer's distribution domain.
+& {
+  $ErrorActionPreference = 'Stop'
+  $ProgressPreference = 'SilentlyContinue'
   [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-  $scriptPath = Join-Path $folder 'installer.ps1'
-  Invoke-WebRequest -UseBasicParsing '${bootstrapURL}' -OutFile $scriptPath -TimeoutSec 60
-  if ((Get-FileHash -LiteralPath $scriptPath -Algorithm SHA256).Hash -ne '${bootstrapSHA256}') {
-    throw 'Installer script SHA256 mismatch.'
+  $arch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+  switch ($arch) {
+    'AMD64' { $name = '${amd64Name}'; $expected = '${assets.get(amd64Name)}' }
+    'ARM64' { $name = '${arm64Name}'; $expected = '${assets.get(arm64Name)}' }
+    default { throw 'Only Windows x64 and ARM64 are supported.' }
   }
-  & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $scriptPath -AddToPath
-  exit $LASTEXITCODE
-} finally {
-  Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue
+  $folder = Join-Path ([IO.Path]::GetTempPath()) ('pi-omp-entry-' + [guid]::NewGuid().ToString('N'))
+  New-Item -ItemType Directory -Path $folder | Out-Null
+  try {
+    Write-Host 'Downloading Pi / OMP installer...'
+    $exe = Join-Path $folder $name
+    try {
+      Invoke-WebRequest -UseBasicParsing ('${downloads}' + $name) -OutFile $exe -TimeoutSec 90
+    } catch {
+      Write-Warning 'Installer download failed. Trying the portable ZIP.'
+      $zip = Join-Path $folder '${zipName}'
+      Invoke-WebRequest -UseBasicParsing '${downloads}${zipName}' -OutFile $zip -TimeoutSec 120
+      if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne '${assets.get(zipName)}') {
+        throw 'Portable ZIP SHA256 mismatch.'
+      }
+      $bundle = Join-Path $folder 'bundle'
+      Expand-Archive -LiteralPath $zip -DestinationPath $bundle
+      $exe = Join-Path (Join-Path $bundle 'dist') $name
+    }
+    if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -ne $expected) {
+      throw 'Installer SHA256 mismatch.'
+    }
+    $lang = if ($env:PI_INSTALLER_LANG) { $env:PI_INSTALLER_LANG } else { [Globalization.CultureInfo]::CurrentUICulture.Name }
+    & $exe --lang $lang --add-to-path
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  } finally {
+    Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue
+  }
 }
 `;
 
@@ -49,7 +80,7 @@ const preview = `<!doctype html>
     <p>选择 1（Pi）、2（OMP）或 3（两者），按回车采用默认安装目录，再输入 <code>y</code> 确认。完成后打开新的终端，运行 <code>pi</code> 或 <code>omp</code>。</p>
     <details>
       <summary>手动安装</summary>
-      <p><a href="${downloads}/pi-omp-installer-${release}-portable.zip">便携 ZIP</a> · <a href="${downloads}/SHA256SUMS">SHA-256</a> · <a href="${repository}/releases/tag/${release}">发布说明</a></p>
+      <p><a href="${downloads}${zipName}">便携 ZIP</a> · <a href="${downloads}SHA256SUMS">SHA-256</a> · <a href="${repository}/releases/tag/${release}">发布说明</a></p>
     </details>
   </main>
   <script>
@@ -71,7 +102,7 @@ const preview = `<!doctype html>
 </html>`;
 
 export default {
-  fetch(request) {
+  async fetch(request, env) {
     const { pathname } = new URL(request.url);
     const headers = new Headers({
       'Cache-Control': 'no-store',
@@ -91,8 +122,27 @@ export default {
       return new Response(head ? null : wrapper, { headers });
     }
     if (pathname === '/install.ps1') {
-      headers.set('Location', bootstrapURL);
+      headers.set('Location', `${repository}/releases/download/${release}/installer.ps1`);
       return new Response(null, { status: 302, headers });
+    }
+    if (pathname.startsWith(releasePath)) {
+      const name = pathname.slice(releasePath.length);
+      const sha256 = assets.get(name);
+      if (!sha256) return new Response(head ? null : 'Not found', { status: 404, headers });
+      const key = `${release}/${name}`;
+      const asset = head ? await env.RELEASES.head(key) : await env.RELEASES.get(key);
+      if (!asset || asset.customMetadata?.sha256 !== sha256) {
+        if (asset?.body) await asset.body.cancel();
+        return new Response(head ? null : 'Release asset unavailable', { status: 503, headers });
+      }
+      headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+      headers.set('Content-Length', String(asset.size));
+      headers.set('ETag', `"${sha256}"`);
+      if (name !== 'SHA256SUMS') {
+        headers.set('Content-Type', 'application/octet-stream');
+        headers.set('Content-Disposition', `attachment; filename="${name}"`);
+      }
+      return new Response(head ? null : asset.body, { headers });
     }
     if (pathname !== '/') return new Response(head ? null : 'Not found', { status: 404, headers });
     headers.set('Content-Type', 'text/html; charset=utf-8');
