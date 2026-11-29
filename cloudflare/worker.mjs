@@ -76,42 +76,151 @@ const preview = `<!doctype html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090e1c">
+  <meta name="description" content="在 Windows 上用一行命令安装 Pi、OMP 或两者。实测下载速度，手动选择下载源。">
   <title>Pi / OMP Windows 安装器</title>
   <style>
-    :root { color-scheme: light dark; font: 100%/1.65 system-ui, sans-serif; }
-    body { max-width: 42rem; margin: 12vh auto 3rem; padding: 0 1.5rem; }
-    h1 { line-height: 1.15; }
-    a { color: LinkText; }
-    pre { padding: 1rem; border: 1px solid GrayText; white-space: pre-wrap; overflow-wrap: anywhere; }
-    button { padding: .4em .8em; font: inherit; }
+    :root {
+      color-scheme: dark;
+      font: 100%/1.65 system-ui, "Microsoft YaHei UI", sans-serif;
+      --muted: #b9c7dc;
+      --cyan: #a5efff;
+      --edge: rgb(180 210 255 / .23);
+      --mono: "Cascadia Mono", Consolas, monospace;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      min-height: 100vh;
+      margin: 0;
+      color: #f2f6ff;
+      background:
+        linear-gradient(rgb(165 189 255 / .056) 1px, transparent 1px) 0 0 / 48px 48px,
+        linear-gradient(90deg, rgb(165 189 255 / .056) 1px, transparent 1px) 0 0 / 48px 48px,
+        radial-gradient(ellipse at 17% 6%, #123b54, transparent 55%),
+        radial-gradient(ellipse at 92% 38%, #2d285e, transparent 55%), #090e1c;
+    }
+    .shell { width: min(64rem, calc(100% - 3rem)); margin-inline: auto; }
+    header, footer, .terminal-bar, .actions { display: flex; align-items: center; gap: .55rem 1rem; }
+    header, footer { justify-content: space-between; flex-wrap: wrap; }
+    header { padding-block: 1rem; border-bottom: 1px solid var(--edge); }
+    .brand { color: var(--cyan); font: 700 .9rem/1.3 var(--mono); }
+    nav { display: flex; flex-wrap: wrap; gap: 0 1.15rem; }
+    a { padding-block: .55rem; color: var(--cyan); text-underline-offset: .25em; }
+    a:hover { color: #fff; }
+    :focus-visible { outline: 2px solid #adf5ff; outline-offset: 4px; border-radius: 3px; }
+    main { padding-block: clamp(2.75rem, 7vw, 6rem) 1.75rem; }
+    .hero { max-width: 47rem; }
+    .platform { margin: 0 0 1rem; color: var(--cyan); font: 700 .78rem/1.4 var(--mono); letter-spacing: .08em; }
+    h1 { margin: 0; font-size: clamp(3.25rem, 10vw, 6.5rem); line-height: .98; letter-spacing: -.07em; }
+    h1 span { color: var(--cyan); }
+    .intro { margin: 1.05rem 0 1.75rem; color: var(--muted); font-size: clamp(1rem, 3vw, 1.23rem); }
+    .terminal, .guide { border: 1px solid var(--edge); border-radius: 1rem; background: #17213a; }
+    @supports (backdrop-filter: blur(16px)) {
+      .terminal, .guide { background: rgb(18 26 50 / .78); backdrop-filter: blur(16px) saturate(145%); }
+    }
+    .terminal { box-shadow: 0 20px 52px rgb(1 7 20 / .36), inset 0 1px rgb(221 238 255 / .14); }
+    .terminal-bar { justify-content: space-between; padding: .8rem 1rem; color: var(--muted); border-bottom: 1px solid var(--edge); font: 600 .85rem/1.4 var(--mono); }
+    .dots { color: #83bbd2; letter-spacing: .19em; }
+    .terminal-main { padding: clamp(.85rem, 3vw, 1.4rem); }
+    pre { margin: 0; padding: .95rem; border: 1px solid var(--edge); border-radius: .6rem; background: #090f20; white-space: pre-wrap; overflow-wrap: anywhere; }
+    code, kbd { font-family: var(--mono); }
+    pre code { color: #d3f8ff; font-size: clamp(.82rem, 2.55vw, 1.04rem); user-select: all; }
+    .actions { flex-wrap: wrap; margin-top: .8rem; }
+    .actions:has(button[hidden]):has(#copy-status:empty) { display: none; }
+    button {
+      min-height: 2.75rem;
+      padding: .5rem .95rem;
+      border: 1px solid #baf4ff;
+      border-radius: .6rem;
+      background: var(--cyan);
+      color: #102239;
+      font: 700 .92rem/1.3 system-ui, "Microsoft YaHei UI", sans-serif;
+      cursor: pointer;
+      transition: background-color 160ms ease;
+    }
+    button:hover { background: #d4f9ff; }
+    #copy-status { color: var(--cyan); font-size: .9rem; }
+    .hint { margin: .8rem 0 0; color: var(--muted); font-size: .89rem; }
+    kbd { padding: .05em .3em; border: 1px solid var(--edge); border-radius: .25rem; }
+    .guide { margin-top: 1.6rem; padding: clamp(1rem, 3vw, 1.4rem); }
+    h2 { margin: 0 0 .6rem; font-size: 1.12rem; }
+    .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
+    .steps li { padding: .4rem 1rem; color: var(--muted); font-size: .91rem; }
+    .steps li:first-child { padding-left: 0; }
+    .steps li:last-child { padding-right: 0; }
+    .steps li + li { border-left: 1px solid var(--edge); }
+    .steps strong { display: block; margin-bottom: .24rem; color: #f2f6ff; }
+    footer { padding-block: .75rem 1.1rem; border-top: 1px solid var(--edge); color: var(--muted); font-size: .88rem; }
+    @media (max-width: 38rem) {
+      .shell { width: calc(100% - 1.5rem); }
+      .steps { grid-template-columns: 1fr; }
+      .steps li, .steps li:first-child, .steps li:last-child { padding: .65rem 0; }
+      .steps li + li { border-left: 0; border-top: 1px solid var(--edge); }
+    }
+    @media (prefers-reduced-motion: reduce) { button { transition: none; } }
   </style>
 </head>
 <body>
-  <main>
-    <h1>Pi / OMP Windows 安装器</h1>
-    <p>在 Windows 命令提示符（CMD）粘贴这条命令并按回车。安装器和依赖会自动获取。</p>
-    <pre><code id="command">${command.replaceAll('&', '&amp;')}</code></pre>
-    <button id="copy" type="button" hidden>复制命令</button> <span id="copy-status" role="status"></span>
-    <p>用 ↑ / ↓ 和 Enter 选择产品，留空采用默认安装目录。为 Pi 和 OMP 分别选择原文或简体中文方案。根据测速结果确认下载源，可按 Space 选装 Pi 扩展。在确认页选择「开始安装」。完成后打开新的终端，运行 <code>pi</code> 或 <code>omp</code>。</p>
-    <details>
-      <summary>手动安装</summary>
-      <p><a href="${downloads}${zipName}">便携 ZIP</a> · <a href="${downloads}SHA256SUMS">SHA-256</a> · <a href="${repository}/releases/tag/${release}">发布说明</a></p>
-    </details>
+  <header class="shell">
+    <span class="brand">&gt;_ PI / OMP</span>
+    <nav aria-label="项目链接">
+      <a href="${repository}">GitHub</a>
+      <a href="${repository}/releases/tag/${release}">${release} 预览版</a>
+    </nav>
+  </header>
+  <main class="shell">
+    <div class="hero">
+      <p class="platform">WINDOWS 10 / 11 · X64 / ARM64</p>
+      <h1>Pi <span>/</span> OMP</h1>
+      <p class="intro">一行命令打开安装器。选 Pi、OMP，或两者都装。</p>
+      <section class="terminal" aria-labelledby="terminal-title">
+        <div class="terminal-bar">
+          <span id="terminal-title">Windows CMD</span>
+          <span class="dots" aria-hidden="true">● ● ●</span>
+        </div>
+        <div class="terminal-main">
+          <pre><code id="command">${command.replaceAll('&', '&amp;')}</code></pre>
+          <div class="actions"><button id="copy" type="button" hidden>复制安装命令</button><span id="copy-status" role="status"></span></div>
+          <p class="hint">在 Windows 命令提示符中粘贴，按 <kbd>Enter</kbd>。安装器和所需依赖会自动下载。</p>
+        </div>
+      </section>
+    </div>
+    <section class="guide" aria-labelledby="guide-title">
+      <h2 id="guide-title">安装器里怎么选</h2>
+      <ul class="steps" role="list">
+        <li><strong>选择产品和语言</strong>用方向键移动，按 Enter 确认。目录可自定义，每款产品可单独选择原文或可用的简体中文。</li>
+        <li><strong>实测并锁定下载源</strong>根据测速结果手动选源。本次安装会使用你确认的产品下载源。</li>
+        <li><strong>确认后开始安装</strong>按 Space 可选装 Pi 扩展。完成后打开新终端，运行 <code>pi</code> 或 <code>omp</code>。</li>
+      </ul>
+    </section>
   </main>
+  <footer class="shell">
+    <span>手动下载</span>
+    <nav aria-label="手动下载">
+      <a href="${downloads}${zipName}">便携 ZIP</a>
+      <a href="${downloads}SHA256SUMS">SHA-256 校验值</a>
+    </nav>
+  </footer>
   <script>
     const copy = document.getElementById('copy');
     const status = document.getElementById('copy-status');
-    if (navigator.clipboard) {
-      copy.hidden = false;
-      copy.addEventListener('click', async () => {
-        try {
-          await navigator.clipboard.writeText(document.getElementById('command').textContent);
-          status.textContent = '已复制';
-        } catch {
-          status.textContent = '请选中命令并手动复制';
+    const commandText = document.getElementById('command');
+    copy.hidden = false;
+    copy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(commandText.textContent);
+        status.textContent = '已复制';
+      } catch {
+        const selection = window.getSelection();
+        if (selection) {
+          const range = document.createRange();
+          range.selectNodeContents(commandText);
+          selection.removeAllRanges();
+          selection.addRange(range);
         }
-      });
-    }
+        status.textContent = '请手动复制命令';
+      }
+    });
   </script>
 </body>
 </html>`;
