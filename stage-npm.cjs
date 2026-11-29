@@ -7,9 +7,18 @@ const { pipeline } = require('node:stream/promises');
 const { createHash } = require('node:crypto');
 
 const [app, version, source] = process.argv.slice(2);
-const registry = { official: 'registry.npmjs.org', npmmirror: 'registry.npmmirror.com' }[source];
-if (!registry) throw new Error('Unsupported Pi download source');
-const allowed = new Set(source === 'npmmirror' ? [registry, 'cdn.npmmirror.com'] : [registry]);
+const routes = new Map([
+  ['official', 'https://registry.npmjs.org'],
+  ['npmmirror', 'https://registry.npmmirror.com'],
+  ['huawei', 'https://mirrors.huaweicloud.com/repository/npm'],
+  ['tencent', 'https://mirrors.cloud.tencent.com/npm'],
+  ['yarn', 'https://registry.yarnpkg.com'],
+]);
+const base = routes.get(source);
+if (!base) throw new Error('Unsupported Pi download source');
+const registry = new URL(base).hostname;
+const allowed = new Set([registry]);
+if (source === 'npmmirror') allowed.add('cdn.npmmirror.com');
 const lockPath = path.join(app, 'package-lock.json');
 const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
 const release = JSON.parse(fs.readFileSync(path.join(app, 'release.json'), 'utf8'));
@@ -49,8 +58,7 @@ function artifact(dep, name) {
   if (!match || url.origin !== 'https://registry.npmjs.org' || url.username || url.password || url.search || url.hash) {
     throw new Error(`Unverified npm dependency: ${name}`);
   }
-  url.hostname = registry;
-  return { url, algorithm: match[1], digest: match[2] };
+  return { url: new URL(base + url.pathname), algorithm: match[1], digest: match[2] };
 }
 
 async function stage() {

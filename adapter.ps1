@@ -4,7 +4,7 @@ param(
   [ValidateSet('install','rollback')][string]$Action = 'install',
   [Parameter(Mandatory)][string]$Root,
   [string]$Version,
-  [ValidateSet('official','npmmirror','github')][string]$Source = 'official',
+  [ValidateSet('official','npmmirror','huawei','tencent','yarn','github','gh-proxy')][string]$Source = 'official',
   [string]$Extensions,
   [string]$TranslationSHA256,
   [ValidateSet('amd64','arm64')][string]$TranslationArch,
@@ -18,7 +18,8 @@ $ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 if ($PSVersionTable.PSVersion -lt [version]'5.1' -or $env:OS -ne 'Windows_NT') { throw 'Windows PowerShell 5.1+ is required.' }
-if (($Product -eq 'omp' -and $Source -eq 'npmmirror') -or ($Product -eq 'pi' -and $Source -eq 'github')) { throw 'Unsupported download source for this product.' }
+$productSources = @{ pi = @('official','npmmirror','huawei','tencent','yarn'); omp = @('official','github','gh-proxy') }
+if (-not $Product -or $productSources[$Product] -notcontains $Source) { throw 'Unsupported download source for this product.' }
 $extensionIDs = @()
 if ($Extensions) {
   if ($Product -ne 'pi' -or $Version -ne '1.7.0' -or $Extensions -notmatch '^(context-meter|prompt-checklist)(,(context-meter|prompt-checklist))*$') { throw 'Unsupported Pi extensions selection.' }
@@ -69,9 +70,11 @@ try {
     $u = [uri]$Url
     if (-not $u.IsAbsoluteUri -or $u.Scheme -ne 'https' -or $u.UserInfo) { throw "Not an HTTPS URL: $Url" }
   }
-  function Get-Json([string]$Url) {
+  function Get-Json([string]$Url, [switch]$NoRedirect) {
     Assert-Https $Url
-    Invoke-RestMethod -Uri $Url -TimeoutSec 60 -Headers @{ 'User-Agent' = 'pi-omp-installer/0.1' }
+    $options = @{}
+    if ($NoRedirect) { $options.MaximumRedirection = 0 }
+    Invoke-RestMethod -Uri $Url -TimeoutSec 60 -Headers @{ 'User-Agent' = 'pi-omp-installer/0.1' } @options
   }
   function Get-CheckedFile([string]$Url, [string]$Hash, [string]$Destination, [string[]]$AllowedHosts) {
     if ($Hash -notmatch '^[a-fA-F0-9]{64}$') { throw 'Missing SHA256.' }
@@ -88,7 +91,9 @@ try {
         $req.Timeout = 45000
         $req.ReadWriteTimeout = 45000
         $response = $req.GetResponse()
-        if ([int]$response.StatusCode -eq 200) { break }
+        $status = [int]$response.StatusCode
+        if ($status -eq 200) { break }
+        if ($status -notin @(301,302,303,307,308)) { throw "Unexpected download HTTP status: $status" }
         $location = $response.Headers['Location']
         $response.Close()
         $response = $null
@@ -193,16 +198,25 @@ try {
   try {
     if ($Product -eq 'omp') {
       $target = if ($nodeArch -eq 'x64') { 'windows-x86_64' } else { 'windows-arm64' }
-      $build = Get-Json "https://build.stencil.so/api/products/omp/versions/$Version/$target"
-      if ($build.build.version -ne $Version) { throw 'OMP build version mismatch.' }
-      if ($TranslationSHA256 -and $build.file.sha256 -ne $TranslationInputSHA256) { throw 'OMP metadata does not match the translation base checksum.' }
+      $build = Get-Json "https://build.stencil.so/api/products/omp/versions/$Version/$target" -NoRedirect
       $mirrorName = if ($nodeArch -eq 'x64') { 'omp-windows-x64.exe' } else { 'omp-windows-arm64.exe' }
-      if ($Source -eq 'github') {
-        $url = "https://github.com/can1357/oh-my-pi/releases/download/v$Version/$mirrorName"
-        $hosts = @('github.com','release-assets.githubusercontent.com','objects.githubusercontent.com')
-      } else {
-        $url = $build.download
-        $hosts = @(([uri]$url).Host)
+      if ($build.build.version -ne $Version -or $build.file.name -ne $mirrorName -or $build.file.sha256 -notmatch '^[a-fA-F0-9]{64}$') { throw 'Invalid OMP artifact metadata.' }
+      if ($TranslationSHA256 -and $build.file.sha256 -ne $TranslationInputSHA256) { throw 'OMP metadata does not match the translation base checksum.' }
+      $github = "https://github.com/can1357/oh-my-pi/releases/download/v$Version/$mirrorName"
+      switch ($Source) {
+        'github' {
+          $url = $github
+          $hosts = @('github.com','release-assets.githubusercontent.com','objects.githubusercontent.com')
+        }
+        'gh-proxy' {
+          $url = "https://gh-proxy.org/$github"
+          $hosts = @('gh-proxy.org')
+          Write-Host 'Using GH-Proxy (public relay); verifying against the upstream Stencil SHA-256.'
+        }
+        'official' {
+          $url = $build.download
+          $hosts = @(([uri]$url).Host)
+        }
       }
       $exe = Join-Path $stage 'omp.exe'
       Get-CheckedFile $url $build.file.sha256 $exe $hosts

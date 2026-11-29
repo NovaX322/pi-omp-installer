@@ -11,8 +11,8 @@ param(
   [switch]$AddToPath,
   [switch]$Translated,
   [switch]$Plain,
-  [ValidateSet('official','npmmirror')][string]$PiSource,
-  [ValidateSet('official','github')][string]$OmpSource,
+  [ValidateSet('official','npmmirror','huawei','tencent','yarn')][string]$PiSource,
+  [ValidateSet('official','github','gh-proxy')][string]$OmpSource,
   [string]$PiExtensions,
   [ValidateSet('original','compatible','adapted')][string]$PiLanguage,
   [ValidateSet('original','compatible','adapted')][string]$OmpLanguage
@@ -21,7 +21,7 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 if ($env:OS -ne 'Windows_NT' -or $PSVersionTable.PSVersion -lt [version]'5.1') { throw 'Windows PowerShell 5.1+ required.' }
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$release = '0.3.0'
+$release = '0.4.0'
 $arch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
 $target = switch ($arch) { 'AMD64' { 'amd64' } 'ARM64' { 'arm64' } default { throw 'Only Windows x64/ARM64 supported.' } }
 $name = "pi-omp-installer-windows-$target.exe"

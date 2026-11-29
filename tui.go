@@ -125,7 +125,9 @@ func (ui installerUI) chooseSource(ctx context.Context, client *http.Client, pro
 	}
 	for {
 		ui.section(fmt.Sprintf("%s %s · %s", strings.ToUpper(product), version, ui.tr("Testing download sources…", "正在测速…", "Probando fuentes…", "ダウンロード元を測定中…")))
-		results, best := testSources(ctx, client, sources)
+		results, best := testSources(ctx, client, sources, func(i int, source downloadSource) {
+			fmt.Printf("  [%d/%d] %s\n", i+1, len(sources), source.name)
+		})
 		if ctx.Err() != nil {
 			return "", ctx.Err()
 		}

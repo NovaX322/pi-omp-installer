@@ -32,7 +32,7 @@ var applyPiTranslation []byte
 //go:embed extensions/*.mjs
 var extensionFiles embed.FS
 
-const appVersion = "0.3.0"
+const appVersion = "0.4.0"
 
 var stable = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
 
@@ -139,8 +139,8 @@ func run(ctx context.Context, args []string) error {
 	addPath := fs.Bool("add-to-path", false, "append launcher directory to current-user PATH")
 	showVersion := fs.Bool("version-info", false, "print installer version")
 	plain := fs.Bool("plain", false, "use the numeric menu")
-	piSource := fs.String("pi-source", "official", "official or npmmirror")
-	ompSource := fs.String("omp-source", "official", "official or github")
+	piSource := fs.String("pi-source", "official", "official, npmmirror, huawei, tencent, or yarn")
+	ompSource := fs.String("omp-source", "official", "official, github, or gh-proxy")
 	extensions := fs.String("pi-extensions", "", "comma-separated context-meter,prompt-checklist")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -402,6 +402,12 @@ func run(ctx context.Context, args []string) error {
 		}
 	}
 	fmt.Println("Done. Open a new terminal if PATH was changed. Existing commands are not replaced.")
+	if interactive && !*yes && *action == "install" && ctx.Err() == nil {
+		if ui.color {
+			resetConsoleInput()
+		}
+		ui.offerModelConfig(list)
+	}
 	return nil
 }
 func main() {

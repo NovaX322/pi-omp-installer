@@ -1,5 +1,5 @@
 const repository = 'https://github.com/NovaX322/pi-omp-installer';
-const release = 'v0.3.0';
+const release = 'v0.4.0';
 const origin = 'https://pi.103322.xyz';
 const releasePath = `/downloads/${release}/`;
 const downloads = `${origin}${releasePath}`;
@@ -26,6 +26,12 @@ const releases = new Map([
     [arm64Name, 'de628bf8536579487220d2121bada4f0708a3ba5e75c07e10e80192c59bed57d'],
     ['pi-omp-installer-v0.3.0-portable.zip', '4e04a6e189f6a26551ccb9ce761383f51be1e1da28bf4556fd44544e77d41d27'],
     ['SHA256SUMS', '3fbf55be69a1902edacca8f671af7ce3e6ffa50a34a513b22450783d85482e4e'],
+  ])],
+  ['v0.4.0', new Map([
+    ['pi-omp-installer-windows-amd64.exe', '88c569642fe595988d365fd888964d5504292679ce0c4cab547976082233ae6e'],
+    ['pi-omp-installer-windows-arm64.exe', 'af3e419df5173e4736ba18e27499a2fdfdcf7c68e122d36eac02a99ce018066d'],
+    ['pi-omp-installer-v0.4.0-portable.zip', 'b3681edbcba4bc26e9790f9fbddb281fa13bf186807462c5148d2d3c4295f998'],
+    ['SHA256SUMS', '1f4cdc68c55c833efaed68dfbdaecc38872542a051014563e6b806ab382785ec'],
   ])],
 ]);
 const assets = releases.get(release);
@@ -189,8 +195,8 @@ const preview = `<!doctype html>
       <h2 id="guide-title">安装器里怎么选</h2>
       <ul class="steps" role="list">
         <li><strong>选择产品和语言</strong>用方向键移动，按 Enter 确认。目录可自定义，每款产品可单独选择原文或可用的简体中文。</li>
-        <li><strong>实测并锁定下载源</strong>根据测速结果手动选源。本次安装会使用你确认的产品下载源。</li>
-        <li><strong>确认后开始安装</strong>按 Space 可选装 Pi 扩展。完成后打开新终端，运行 <code>pi</code> 或 <code>omp</code>。</li>
+        <li><strong>实测并锁定下载源</strong>比较 Pi 的五个源或 OMP 的三个源，手动确认本次安装使用的下载源。</li>
+        <li><strong>确认后开始安装</strong>按 Space 可选装 Pi 扩展。安装后可打开模型配置。打开新终端运行 <code>pi</code> 或 <code>omp</code>。</li>
       </ul>
     </section>
   </main>
