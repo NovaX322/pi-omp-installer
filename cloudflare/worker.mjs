@@ -1,7 +1,29 @@
 const repository = 'https://github.com/NovaX322/pi-omp-installer';
 const release = 'v0.1.0';
 const downloads = `${repository}/releases/download/${release}`;
-const command = `powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; $p=Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('N')+'.ps1'); try { [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -UseBasicParsing '${downloads}/installer.ps1' -OutFile $p -TimeoutSec 60; & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $p -AddToPath; exit $LASTEXITCODE } finally { Remove-Item -LiteralPath $p -ErrorAction SilentlyContinue }"`;
+const origin = 'https://pi-omp-installer.dim-stars.workers.dev';
+const bootstrapURL = `${downloads}/installer.ps1`;
+const bootstrapSHA256 = 'fb86e72803e958d0f16514f8edab26df4a863a2aecb6fe6e92b98cc150a990f5';
+const command = `powershell -nop -c "irm ${origin}/i|iex"`;
+
+const wrapper = `# Fetch the pinned Windows installer and verify it before launching.
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+$folder = Join-Path ([IO.Path]::GetTempPath()) ('pi-omp-entry-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $folder | Out-Null
+try {
+  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+  $scriptPath = Join-Path $folder 'installer.ps1'
+  Invoke-WebRequest -UseBasicParsing '${bootstrapURL}' -OutFile $scriptPath -TimeoutSec 60
+  if ((Get-FileHash -LiteralPath $scriptPath -Algorithm SHA256).Hash -ne '${bootstrapSHA256}') {
+    throw 'Installer script SHA256 mismatch.'
+  }
+  & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $scriptPath -AddToPath
+  exit $LASTEXITCODE
+} finally {
+  Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue
+}
+`;
 
 const preview = `<!doctype html>
 <html lang="zh-CN">
@@ -65,8 +87,11 @@ export default {
       headers.set('Content-Type', 'application/json; charset=utf-8');
       return new Response(head ? null : JSON.stringify({ service: 'pi-omp-installer', status: 'ok' }), { headers });
     }
+    if (pathname === '/i') {
+      return new Response(head ? null : wrapper, { headers });
+    }
     if (pathname === '/install.ps1') {
-      headers.set('Location', `${downloads}/installer.ps1`);
+      headers.set('Location', bootstrapURL);
       return new Response(null, { status: 302, headers });
     }
     if (pathname !== '/') return new Response(head ? null : 'Not found', { status: 404, headers });

@@ -7,7 +7,7 @@ Windows x64 / ARM64 预览版。数字菜单可选 Pi、OMP 或两者，也支�
 打开 Windows **命令提示符（CMD）**，粘贴下面这一行并按回车。命令会自动获取安装器和所需依赖，无需预装 Node.js 或 npm，也不用手动下载或解压文件。
 
 ```bat
-powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; $p=Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('N')+'.ps1'); try { [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -UseBasicParsing 'https://github.com/NovaX322/pi-omp-installer/releases/download/v0.1.0/installer.ps1' -OutFile $p -TimeoutSec 60; & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $p -AddToPath; exit $LASTEXITCODE } finally { Remove-Item -LiteralPath $p -ErrorAction SilentlyContinue }"
+powershell -nop -c "irm https://pi-omp-installer.dim-stars.workers.dev/i|iex"
 ```
 
 在终端选 **1（Pi）**、**2（OMP）** 或 **3（两者）**，按回车采用默认目录，再输入 `y` 确认安装。安装完成后，打开新的终端运行 `pi` 或 `omp`。命令将启动器目录追加到当前用户的 PATH。已有同名命令时，可使用安装器输出的启动器路径。
@@ -15,6 +15,12 @@ powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; $p=Join-Path 
 可从 [安装页](https://pi-omp-installer.dim-stars.workers.dev/) 复制同一条命令。
 
 ## 手动安装与本地构建
+
+若当前网络无法访问 `workers.dev`，也可以在 CMD 使用 GitHub 直连命令：
+
+```bat
+powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; $p=Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('N')+'.ps1'); try { [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -UseBasicParsing 'https://github.com/NovaX322/pi-omp-installer/releases/download/v0.1.0/installer.ps1' -OutFile $p -TimeoutSec 60; & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $p -AddToPath; exit $LASTEXITCODE } finally { Remove-Item -LiteralPath $p -ErrorAction SilentlyContinue }"
+```
 
 需要手动安装时，在 [v0.1.0 预发布页](https://github.com/NovaX322/pi-omp-installer/releases/tag/v0.1.0) 获取便携 ZIP 和 `SHA256SUMS`，核对 ZIP 的 SHA-256，解压后运行 `install.cmd`。安装产品及其依赖需要联网。
 
