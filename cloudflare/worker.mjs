@@ -1,6 +1,7 @@
 const repository = 'https://github.com/NovaX322/pi-omp-installer';
 const release = 'v0.1.0';
 const downloads = `${repository}/releases/download/${release}`;
+const command = `powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; $p=Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('N')+'.ps1'); try { [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -UseBasicParsing '${downloads}/installer.ps1' -OutFile $p -TimeoutSec 60; & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $p -AddToPath; exit $LASTEXITCODE } finally { Remove-Item -LiteralPath $p -ErrorAction SilentlyContinue }"`;
 
 const preview = `<!doctype html>
 <html lang="zh-CN">
@@ -13,15 +14,37 @@ const preview = `<!doctype html>
     body { max-width: 42rem; margin: 12vh auto 3rem; padding: 0 1.5rem; }
     h1 { line-height: 1.15; }
     a { color: LinkText; }
+    pre { padding: 1rem; border: 1px solid GrayText; white-space: pre-wrap; overflow-wrap: anywhere; }
+    button { padding: .4em .8em; font: inherit; }
   </style>
 </head>
 <body>
   <main>
     <h1>Pi / OMP Windows 安装器</h1>
-    <p>安装 Pi、OMP 或两者。可选择目录、指定版本并回退到上一个安装版本。</p>
-    <p>下载便携 ZIP 和 SHA-256 校验文件。校验后解压并运行 <code>install.cmd</code>。</p>
-    <p><a href="${downloads}/pi-omp-installer-${release}-portable.zip">下载 Windows 预览版</a> · <a href="${downloads}/SHA256SUMS">SHA-256</a> · <a href="${repository}/releases/tag/${release}">发布说明</a></p>
+    <p>在 Windows 命令提示符（CMD）粘贴这条命令并按回车。安装器和依赖会自动获取。</p>
+    <pre><code id="command">${command.replaceAll('&', '&amp;')}</code></pre>
+    <button id="copy" type="button" hidden>复制命令</button> <span id="copy-status" role="status"></span>
+    <p>选择 1（Pi）、2（OMP）或 3（两者），按回车采用默认安装目录，再输入 <code>y</code> 确认。完成后打开新的终端，运行 <code>pi</code> 或 <code>omp</code>。</p>
+    <details>
+      <summary>手动安装</summary>
+      <p><a href="${downloads}/pi-omp-installer-${release}-portable.zip">便携 ZIP</a> · <a href="${downloads}/SHA256SUMS">SHA-256</a> · <a href="${repository}/releases/tag/${release}">发布说明</a></p>
+    </details>
   </main>
+  <script>
+    const copy = document.getElementById('copy');
+    const status = document.getElementById('copy-status');
+    if (navigator.clipboard) {
+      copy.hidden = false;
+      copy.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(document.getElementById('command').textContent);
+          status.textContent = '已复制';
+        } catch {
+          status.textContent = '请选中命令并手动复制';
+        }
+      });
+    }
+  </script>
 </body>
 </html>`;
 

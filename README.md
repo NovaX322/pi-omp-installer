@@ -2,17 +2,21 @@
 
 Windows x64 / ARM64 预览版。数字菜单可选 Pi、OMP 或两者，也支持命令行参数用于自动化。安装默认使用当前用户的 `%LOCALAPPDATA%\PiOmpInstaller`，显式指定 `-Root` 可换目录。已有目录须由本安装器管理。
 
-## 下载与试用
+## 一行安装
 
-从 [v0.1.0 预发布页](https://github.com/NovaX322/pi-omp-installer/releases/tag/v0.1.0) 下载便携 ZIP 和 `SHA256SUMS`，核对 ZIP 的 SHA-256，解压后运行 `install.cmd`。安装 Pi 或 OMP 时仍需联网下载产品和所需依赖。
-
-也可在 CMD 中运行以下一行，联网下载引导脚本并打开安装菜单：
+打开 Windows **命令提示符（CMD）**，粘贴下面这一行并按回车。命令会自动获取安装器和所需依赖，无需预装 Node.js 或 npm，也不用手动下载或解压文件。
 
 ```bat
-powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; $p=Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('N')+'.ps1'); try { [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -UseBasicParsing 'https://github.com/NovaX322/pi-omp-installer/releases/download/v0.1.0/installer.ps1' -OutFile $p -TimeoutSec 60; & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $p; exit $LASTEXITCODE } finally { Remove-Item -LiteralPath $p -ErrorAction SilentlyContinue }"
+powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; $p=Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('N')+'.ps1'); try { [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -UseBasicParsing 'https://github.com/NovaX322/pi-omp-installer/releases/download/v0.1.0/installer.ps1' -OutFile $p -TimeoutSec 60; & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $p -AddToPath; exit $LASTEXITCODE } finally { Remove-Item -LiteralPath $p -ErrorAction SilentlyContinue }"
 ```
 
-也可以通过 [Cloudflare 下载页](https://pi-omp-installer.dim-stars.workers.dev/) 找到同一版本。
+在终端选 **1（Pi）**、**2（OMP）** 或 **3（两者）**，按回车采用默认目录，再输入 `y` 确认安装。安装完成后，打开新的终端运行 `pi` 或 `omp`。命令将启动器目录追加到当前用户的 PATH。已有同名命令时，可使用安装器输出的启动器路径。
+
+可从 [安装页](https://pi-omp-installer.dim-stars.workers.dev/) 复制同一条命令。
+
+## 手动安装与本地构建
+
+需要手动安装时，在 [v0.1.0 预发布页](https://github.com/NovaX322/pi-omp-installer/releases/tag/v0.1.0) 获取便携 ZIP 和 `SHA256SUMS`，核对 ZIP 的 SHA-256，解压后运行 `install.cmd`。安装产品及其依赖需要联网。
 
 在 Windows x64 上用 Go 1.24 或更新版本构建，再从 CMD 运行：
 
