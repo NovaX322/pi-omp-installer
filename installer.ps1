@@ -13,13 +13,15 @@ param(
   [switch]$Plain,
   [ValidateSet('official','npmmirror')][string]$PiSource,
   [ValidateSet('official','github')][string]$OmpSource,
-  [string]$PiExtensions
+  [string]$PiExtensions,
+  [ValidateSet('original','compatible','adapted')][string]$PiLanguage,
+  [ValidateSet('original','compatible','adapted')][string]$OmpLanguage
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 if ($env:OS -ne 'Windows_NT' -or $PSVersionTable.PSVersion -lt [version]'5.1') { throw 'Windows PowerShell 5.1+ required.' }
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$release = '0.2.0'
+$release = '0.3.0'
 $arch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
 $target = switch ($arch) { 'AMD64' { 'amd64' } 'ARM64' { 'arm64' } default { throw 'Only Windows x64/ARM64 supported.' } }
 $name = "pi-omp-installer-windows-$target.exe"
@@ -71,6 +73,8 @@ try {
   if ($PiSource) { $a += @('--pi-source', $PiSource) }
   if ($OmpSource) { $a += @('--omp-source', $OmpSource) }
   if ($PiExtensions) { $a += @('--pi-extensions', $PiExtensions) }
+  if ($PiLanguage) { $a += @('--pi-language', $PiLanguage) }
+  if ($OmpLanguage) { $a += @('--omp-language', $OmpLanguage) }
   & $exe @a
   if ($LASTEXITCODE -ne 0) { throw "Installer exited $LASTEXITCODE" }
 } finally { if ($temporary) { Remove-Item -LiteralPath $temporary -Recurse -Force -ErrorAction SilentlyContinue } }

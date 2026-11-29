@@ -1,0 +1,158 @@
+[
+  [
+    "Use /login to log into a provider via OAuth or API key. See:",
+    "请使用 /login 配置模型服务商的 OAuth 授权或 API 密钥。参考文档："
+  ],
+  [
+    "Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.",
+    "Pi 能够解释自身功能并查阅自带文档。可直接向其提问如何使用或扩展 Pi。"
+  ],
+  [
+    "to interrupt",
+    "中断操作"
+  ],
+  [
+    "to exit (empty)",
+    "退出（输入框为空时）"
+  ],
+  [
+    "to delete to end",
+    "删除至行尾"
+  ],
+  [
+    "to cycle thinking level",
+    "切换思考级别"
+  ],
+  [
+    "to cycle models",
+    "切换模型"
+  ],
+  [
+    "to select model",
+    "选择模型"
+  ],
+  [
+    "to expand tools",
+    "展开工具输出"
+  ],
+  [
+    "to expand thinking",
+    "展开思考过程"
+  ],
+  [
+    "for external editor",
+    "打开外部编辑器"
+  ],
+  [
+    "to queue follow-up",
+    "排队跟进消息"
+  ],
+  [
+    "to edit all queued messages",
+    "编辑排队中的消息"
+  ],
+  [
+    "Only showing models from configured providers. Use /login to add providers.",
+    "仅显示已配置提供商的模型。使用 /login 添加提供商。"
+  ],
+  [
+    "Select provider to configure:",
+    "选择要配置的服务商:"
+  ],
+  [
+    "Select provider to logout:",
+    "选择要退出的服务商:"
+  ],
+  [
+    "Select authentication method:",
+    "选择认证方式:"
+  ],
+  [
+    "No matching providers",
+    "未找到匹配的服务商"
+  ],
+  [
+    "No providers available",
+    "当前无可用服务商"
+  ],
+  [
+    "No providers logged in. Use /login first.",
+    "尚未登录任何服务商。请先使用 /login。"
+  ],
+  [
+    "Sign in with an account",
+    "通过账号登录"
+  ],
+  [
+    "Sign in with an API key",
+    "通过 API 密钥登录"
+  ],
+  [
+    "Model Configuration",
+    "模型配置"
+  ],
+  [
+    "Keyboard Shortcuts",
+    "键盘快捷键"
+  ],
+  [
+    "Open model selector",
+    "打开模型选择器"
+  ],
+  [
+    "Cycle thinking level",
+    "循环切换思考级别"
+  ],
+  [
+    "Thinking Level",
+    "思考级别"
+  ],
+  [
+    "Project trust",
+    "项目信任"
+  ],
+  [
+    "No models available",
+    "暂无可用模型"
+  ],
+  [
+    "Model selection saved to settings",
+    "模型选择已保存到设置"
+  ],
+  [
+    "No login methods available.",
+    "没有可用的登录方式。"
+  ],
+  [
+    "No login providers available.",
+    "没有可用的登录服务商。"
+  ],
+  [
+    "Resume Session (Current Folder)",
+    "恢复会话（当前目录）"
+  ],
+  [
+    "Resume Session (All)",
+    "恢复会话（全部）"
+  ],
+  [
+    "  No sessions found",
+    "  未找到会话"
+  ],
+  [
+    "Rename Session",
+    "重命名会话"
+  ],
+  [
+    "Package Updates Available",
+    "插件包可更新"
+  ],
+  [
+    "Extension Updates",
+    "扩展更新"
+  ],
+  [
+    "Update Available",
+    "发现新版本"
+  ]
+]

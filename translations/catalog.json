@@ -1,0 +1,152 @@
+[
+  {
+    "product": "pi",
+    "version": "1.6.1",
+    "arch": "amd64",
+    "kind": "native",
+    "enabled": true,
+    "sourceVersion": "1.6.0",
+    "source": "https://github.com/jiangnanquan/pi-zh/tree/2ef421f6cb839f8240e6b332098075ff7288cb7f",
+    "file": "dist/bundle/chunks/chunk-ORY5MLDF.js",
+    "inputSHA256": "969756eea20f331cfde2aed70ecd1deb4c78df5ac678715180d0ce4a5d65093e",
+    "outputSHA256": "88d01b8eba06a07f8d84caca1b7b4eea05ad0fbf11c93adf71688f9b85b1b2fe",
+    "markers": [
+      "请使用 /login 配置模型服务商的 OAuth 授权或 API 密钥。参考文档：",
+      "Pi 能够解释自身功能并查阅自带文档。可直接向其提问如何使用或扩展 Pi。"
+    ]
+  },
+  {
+    "product": "pi",
+    "version": "1.7.0",
+    "arch": "amd64",
+    "kind": "adapted",
+    "enabled": true,
+    "sourceVersion": "1.6.0",
+    "source": "https://github.com/jiangnanquan/pi-zh/tree/2ef421f6cb839f8240e6b332098075ff7288cb7f",
+    "file": "dist/bundle/chunks/chunk-Q6QBNASS.js",
+    "inputSHA256": "d4a719850db037494812e37ee19f73e61fd141a67d7e7e5149a4bf137a24a00e",
+    "outputSHA256": "406d81538647784d13bc2dbf601fb6975719c06573e30f2db5624aff425f259c",
+    "markers": [
+      "请使用 /login 配置模型服务商的 OAuth 授权或 API 密钥。参考文档：",
+      "Pi 能够解释自身功能并查阅自带文档。可直接向其提问如何使用或扩展 Pi。"
+    ]
+  },
+  {
+    "product": "omp",
+    "version": "19.2.1",
+    "arch": "amd64",
+    "kind": "native",
+    "enabled": true,
+    "sourceVersion": "19.2.1",
+    "source": "https://github.com/can1357/oh-my-pi/releases/tag/v19.2.1",
+    "file": "omp.exe",
+    "inputSHA256": "2d039b068497333c2e23c06531ed50314edb9ec96123fa1a5d24a78316a1e5db",
+    "outputSHA256": "6ffe0369d578e7de7937c980effcfb2cb40f8fa1a2be50c7d347e4e0fc93c6b8",
+    "patches": [
+      {
+        "offset": 119776264,
+        "from": "No models available in this scope",
+        "to": "当前范围无可用模型"
+      },
+      {
+        "offset": 119912756,
+        "from": "Keyboard Shortcuts",
+        "to": "键盘快捷键"
+      },
+      {
+        "offset": 119912812,
+        "from": "Keyboard shortcuts",
+        "to": "键盘快捷键"
+      },
+      {
+        "offset": 119912840,
+        "from": "Available Tools",
+        "to": "可用工具"
+      },
+      {
+        "offset": 120058888,
+        "from": "Show all keyboard shortcuts",
+        "to": "显示键盘快捷键"
+      },
+      {
+        "offset": 120070216,
+        "from": "Open settings menu",
+        "to": "打开设置"
+      },
+      {
+        "offset": 120139924,
+        "from": "No matching models",
+        "to": "未找到模型"
+      },
+      {
+        "offset": 120140188,
+        "from": "No matching providers",
+        "to": "未找到服务商"
+      },
+      {
+        "offset": 120158060,
+        "from": "Type to search",
+        "to": "输入搜索"
+      }
+    ]
+  },
+  {
+    "product": "omp",
+    "version": "19.3.0",
+    "arch": "amd64",
+    "kind": "adapted",
+    "enabled": true,
+    "sourceVersion": "19.2.1",
+    "source": "https://github.com/can1357/oh-my-pi/releases/tag/v19.3.0",
+    "file": "omp.exe",
+    "inputSHA256": "b8361858a0232c01dd852e51ed2be313990b6b68cdf8253760cb9a78cd0c4931",
+    "outputSHA256": "450a575d0af06201fc83c66e1924fd1ca3e5a36f686e21bff88d542618188e72",
+    "patches": [
+      {
+        "offset": 119891384,
+        "from": "No models available in this scope",
+        "to": "当前范围无可用模型"
+      },
+      {
+        "offset": 119944732,
+        "from": "Keyboard Shortcuts",
+        "to": "键盘快捷键"
+      },
+      {
+        "offset": 119944788,
+        "from": "Keyboard shortcuts",
+        "to": "键盘快捷键"
+      },
+      {
+        "offset": 119944816,
+        "from": "Available Tools",
+        "to": "可用工具"
+      },
+      {
+        "offset": 120068068,
+        "from": "Show all keyboard shortcuts",
+        "to": "显示键盘快捷键"
+      },
+      {
+        "offset": 120089232,
+        "from": "Open settings menu",
+        "to": "打开设置"
+      },
+      {
+        "offset": 120216684,
+        "from": "No matching models",
+        "to": "未找到模型"
+      },
+      {
+        "offset": 120216964,
+        "from": "No matching providers",
+        "to": "未找到服务商"
+      },
+      {
+        "offset": 120230296,
+        "from": "Type to search",
+        "to": "输入搜索"
+      }
+    ]
+  }
+]

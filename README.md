@@ -10,7 +10,7 @@ Windows x64 / ARM64 预览版。键盘菜单可选 Pi、OMP 或两者，也支�
 powershell -nop -c "irm https://pi.103322.xyz/i|iex"
 ```
 
-用 **↑ / ↓** 选择产品，按 **Enter** 确认。安装目录留空即使用默认值。安装器会对候选源下载小样本，显示实测速度和推荐结果。为每个产品手动确认下载源，按 **Space** 勾选 Pi 扩展，再核对目录、版本和下载源，选择「开始安装」。**Esc** 可退出菜单。普通终端会使用数字菜单。
+用 **↑ / ↓** 选择产品，按 **Enter** 确认。安装目录留空即使用默认值。为每个产品选择原文或简体中文方案。安装器会对候选源下载小样本，显示实测速度和推荐结果。为每个产品手动确认下载源，按 **Space** 勾选 Pi 扩展，再核对目录、版本和下载源，选择「开始安装」。**Esc** 可退出菜单。普通终端会使用数字菜单。
 
 安装完成后，打开新的终端运行 `pi` 或 `omp`。命令将启动器目录追加到当前用户的 PATH。已有同名命令时，可使用安装器输出的启动器路径。
 
@@ -21,10 +21,10 @@ powershell -nop -c "irm https://pi.103322.xyz/i|iex"
 若当前网络无法访问 `pi.103322.xyz`，也可以在 CMD 使用 GitHub 直连命令：
 
 ```bat
-powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; $p=Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('N')+'.ps1'); try { [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -UseBasicParsing 'https://github.com/NovaX322/pi-omp-installer/releases/download/v0.2.0/installer.ps1' -OutFile $p -TimeoutSec 60; & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $p -AddToPath; exit $LASTEXITCODE } finally { Remove-Item -LiteralPath $p -ErrorAction SilentlyContinue }"
+powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; $p=Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('N')+'.ps1'); try { [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -UseBasicParsing 'https://github.com/NovaX322/pi-omp-installer/releases/download/v0.3.0/installer.ps1' -OutFile $p -TimeoutSec 60; & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $p -AddToPath; exit $LASTEXITCODE } finally { Remove-Item -LiteralPath $p -ErrorAction SilentlyContinue }"
 ```
 
-需要手动安装时，从安装域名下载 [便携 ZIP](https://pi.103322.xyz/downloads/v0.2.0/pi-omp-installer-v0.2.0-portable.zip) 和 [SHA256SUMS](https://pi.103322.xyz/downloads/v0.2.0/SHA256SUMS)，核对 ZIP 的 SHA-256，解压后运行 `install.cmd`。[GitHub 预发布页](https://github.com/NovaX322/pi-omp-installer/releases/tag/v0.2.0) 也提供这些文件。
+需要手动安装时，从安装域名下载 [便携 ZIP](https://pi.103322.xyz/downloads/v0.3.0/pi-omp-installer-v0.3.0-portable.zip) 和 [SHA256SUMS](https://pi.103322.xyz/downloads/v0.3.0/SHA256SUMS)，核对 ZIP 的 SHA-256，解压后运行 `install.cmd`。[GitHub 预发布页](https://github.com/NovaX322/pi-omp-installer/releases/tag/v0.3.0) 也提供这些文件。
 
 在 Windows x64 上用 Go 1.24 或更新版本构建，再从 CMD 运行：
 
@@ -52,7 +52,24 @@ install.cmd -Product omp -Action rollback
 - Pi 包可选 npm 官方源或 npmmirror，OMP 二进制可选 Stencil 官方源或 GitHub Releases。测速只提供推荐，安装始终使用用户确认的源。网络错误或校验失败时，可重新运行并手动选择源。Pi 的运行时和版本清单仍使用各自的上游站点。
 - Pi 1.7.0 可选两个内置扩展，均默认不勾选。上下文余量显示在 Pi 状态栏，`/prompt-checklist` 显示技术提示词检查清单。扩展随当前安装版本加载。
 - 每个产品分别验证版本并切换当前版本指针。`-Action rollback` 在当前版本与上一版之间切换。安装器不迁移产品数据；安装多个产品时，每个产品独立提交。失败阶段与旧版本可能继续占用磁盘空间。
-- 安装器主菜单按系统 UI 语言显示中文、英语、西班牙语或日语，其他语言使用英语。部分下载日志和错误为英语。产品翻译包尚未提供，`-Translated` 会报告当前没有已验证的翻译包。
+- 安装器主菜单按系统 UI 语言显示中文、英语、西班牙语或日语，其他语言使用英语。部分下载日志和错误为英语。
+
+## 产品简体中文
+
+Pi 和 OMP 可分别选择。默认使用原文界面，翻译选项不影响下载源选择。
+
+| 选项 | Pi（Windows x64） | OMP（Windows x64） |
+| --- | --- | --- |
+| 原文界面 | 最新稳定版 | 最新稳定版 |
+| 安装支持汉化的最新版 | 1.6.1 | 19.2.1 |
+| 在目标版本上使用旧版译文 | 1.7.0 | 19.3.0 |
+
+确认页会显示实际版本。选择 `-Version` 或 `-Translated` 时要求翻译与目标版本精确匹配。未列入清单的版本和架构无法启用汉化。ARM64 当前提供原文。汉化覆盖部分界面，具体范围和验证结果见[汉化说明](translations/README.md)。
+
+```bat
+install.cmd -Product pi -PiLanguage adapted -PiExtensions context-meter,prompt-checklist -Yes
+install.cmd -Product omp -OmpLanguage compatible -DryRun
+```
 
 ## 验证范围
 

@@ -1,5 +1,5 @@
 const repository = 'https://github.com/NovaX322/pi-omp-installer';
-const release = 'v0.2.0';
+const release = 'v0.3.0';
 const origin = 'https://pi.103322.xyz';
 const releasePath = `/downloads/${release}/`;
 const downloads = `${origin}${releasePath}`;
@@ -15,11 +15,17 @@ const releases = new Map([
     ['pi-omp-installer-v0.1.0-portable.zip', 'f1d71e93ee5d291970586b1cf31ed951ad52555780521e1e5823911c06a8637a'],
     ['SHA256SUMS', 'ee37c9b8585c798702ff41c22e4dfd794518dcb29df531b6061be1fe674b8ade'],
   ])],
-  [release, new Map([
+  ['v0.2.0', new Map([
     [amd64Name, '6895e81f0afd5b42002445c8879f73a425f1d307e896fe4e0dc74a3a27ec0538'],
     [arm64Name, '4d1a965bbdacf6b3311e701f610d2dcbf8c05b4e4a02ad004ac4ad3aa0911c5f'],
-    [zipName, 'b4a2db8b04305347770770cf78958b75767f40ed5ba2bf897a3a490a1e333747'],
+    ['pi-omp-installer-v0.2.0-portable.zip', 'b4a2db8b04305347770770cf78958b75767f40ed5ba2bf897a3a490a1e333747'],
     ['SHA256SUMS', 'a742bb393e8b4cd24789ce46ac90eb1b1901a9a8608f0e678be24884f902bc1f'],
+  ])],
+  ['v0.3.0', new Map([
+    [amd64Name, 'd78669e96978d9b7efae883e8bb03601e0aa1962e6b96e5acb6835ec322fe86a'],
+    [arm64Name, 'de628bf8536579487220d2121bada4f0708a3ba5e75c07e10e80192c59bed57d'],
+    ['pi-omp-installer-v0.3.0-portable.zip', '4e04a6e189f6a26551ccb9ce761383f51be1e1da28bf4556fd44544e77d41d27'],
+    ['SHA256SUMS', '3fbf55be69a1902edacca8f671af7ce3e6ffa50a34a513b22450783d85482e4e'],
   ])],
 ]);
 const assets = releases.get(release);
@@ -86,7 +92,7 @@ const preview = `<!doctype html>
     <p>在 Windows 命令提示符（CMD）粘贴这条命令并按回车。安装器和依赖会自动获取。</p>
     <pre><code id="command">${command.replaceAll('&', '&amp;')}</code></pre>
     <button id="copy" type="button" hidden>复制命令</button> <span id="copy-status" role="status"></span>
-    <p>用 ↑ / ↓ 和 Enter 选择产品，留空采用默认安装目录。根据测速结果确认下载源，可按 Space 选装 Pi 扩展。在确认页选择「开始安装」。完成后打开新的终端，运行 <code>pi</code> 或 <code>omp</code>。</p>
+    <p>用 ↑ / ↓ 和 Enter 选择产品，留空采用默认安装目录。为 Pi 和 OMP 分别选择原文或简体中文方案。根据测速结果确认下载源，可按 Space 选装 Pi 扩展。在确认页选择「开始安装」。完成后打开新的终端，运行 <code>pi</code> 或 <code>omp</code>。</p>
     <details>
       <summary>手动安装</summary>
       <p><a href="${downloads}${zipName}">便携 ZIP</a> · <a href="${downloads}SHA256SUMS">SHA-256</a> · <a href="${repository}/releases/tag/${release}">发布说明</a></p>

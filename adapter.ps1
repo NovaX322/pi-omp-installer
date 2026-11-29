@@ -6,6 +6,11 @@ param(
   [string]$Version,
   [ValidateSet('official','npmmirror','github')][string]$Source = 'official',
   [string]$Extensions,
+  [string]$TranslationSHA256,
+  [ValidateSet('amd64','arm64')][string]$TranslationArch,
+  [ValidateSet('native','adapted')][string]$TranslationKind,
+  [string]$TranslationFile,
+  [string]$TranslationInputSHA256,
   [switch]$AddToPath
 )
 $ErrorActionPreference = 'Stop'
@@ -118,6 +123,35 @@ try {
       Remove-Item -LiteralPath $part -Force -ErrorAction SilentlyContinue
     }
   }
+  function Apply-OmpTranslation([string]$File) {
+    if ((Get-FileHash -LiteralPath $File -Algorithm SHA256).Hash -ne $TranslationInputSHA256) { throw 'OMP translation base SHA-256 mismatch.' }
+    $patches = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'omp-zh.json')) | ConvertFrom-Json
+    $stream = [IO.File]::Open($File, 'Open', 'ReadWrite', 'None')
+    try {
+      $reader = New-Object IO.BinaryReader $stream
+      $lastEnd = 0L
+      foreach ($patch in $patches) {
+        $offset = [long]$patch.offset
+        if ($patch.from -cnotmatch '^[ -~]+$' -or $patch.to -match '[\x00-\x1f]') { throw 'Invalid OMP translation string.' }
+        $from = [Text.Encoding]::ASCII.GetBytes($patch.from)
+        $units = [int][Math]::Floor($from.Length / 2)
+        if ($offset -lt ($lastEnd + 8) -or $offset -gt ($stream.Length - $from.Length - 1) -or $patch.to.Length -gt $units) { throw 'Invalid OMP translation span.' }
+        $stream.Position = $offset - 8
+        $length = $reader.ReadUInt32()
+        $stream.Position = $offset
+        if ($length -ne (2147483648L + $from.Length) -or [Text.Encoding]::ASCII.GetString($reader.ReadBytes($from.Length)) -cne $patch.from -or $reader.ReadByte() -ne 0) { throw 'OMP translation string mismatch.' }
+        $stream.Position = $offset - 8
+        $bytes = [BitConverter]::GetBytes($units)
+        $stream.Write($bytes, 0, $bytes.Length)
+        $stream.Position = $offset
+        $bytes = [Text.Encoding]::Unicode.GetBytes($patch.to.PadRight($units))
+        $stream.Write($bytes, 0, $bytes.Length)
+        if ($from.Length % 2) { $stream.WriteByte(0) }
+        $lastEnd = $offset + $from.Length
+      }
+    } finally { $stream.Dispose() }
+    if ((Get-FileHash -LiteralPath $File -Algorithm SHA256).Hash -ne $TranslationSHA256) { throw 'OMP translation result SHA-256 mismatch.' }
+  }
   function Run-Native([string]$File, [string[]]$Arguments) {
     $old = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
@@ -138,7 +172,7 @@ try {
   }
   if ($Action -eq 'rollback') {
     if (-not $prior -or -not $prior.previous) { throw 'No previous version available.' }
-    $state = [ordered]@{ version = $prior.previous.version; release = $prior.previous.release; previous = @{ version = $prior.version; release = $prior.release } }
+    $state = [ordered]@{ version = $prior.previous.version; release = $prior.previous.release; translation = $prior.previous.translation; previous = @{ version = $prior.version; release = $prior.release; translation = $prior.translation } }
     Probe-Version $state
     Write-AtomicJson $pointer $state
     Write-Host 'Rollback complete.'
@@ -147,6 +181,12 @@ try {
   if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw 'An exact stable version is required.' }
   $arch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
   $nodeArch = switch ($arch) { 'AMD64' { 'x64' } 'ARM64' { 'arm64' } default { throw 'Only x64/ARM64 Windows is supported.' } }
+  if ($TranslationSHA256) {
+    if ($TranslationSHA256 -cnotmatch '^[a-f0-9]{64}$' -or $TranslationArch -ne $arch -or -not $TranslationKind) { throw 'Invalid translation descriptor for this machine.' }
+    if ($TranslationInputSHA256 -cnotmatch '^[a-f0-9]{64}$') { throw 'Missing translation base checksum.' }
+    if ($Product -eq 'pi' -and $TranslationFile -cnotmatch '^dist/bundle/chunks/chunk-[A-Z0-9]+\.js$') { throw 'Invalid Pi translation descriptor.' }
+    if ($Product -eq 'omp' -and $TranslationFile -cne 'omp.exe') { throw 'Invalid OMP translation descriptor.' }
+  }
   $stageName = 'releases\' + $Version + '-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
   $stage = Join-Path $productDir $stageName
   New-Item -ItemType Directory -Force -Path $stage | Out-Null
@@ -155,6 +195,7 @@ try {
       $target = if ($nodeArch -eq 'x64') { 'windows-x86_64' } else { 'windows-arm64' }
       $build = Get-Json "https://build.stencil.so/api/products/omp/versions/$Version/$target"
       if ($build.build.version -ne $Version) { throw 'OMP build version mismatch.' }
+      if ($TranslationSHA256 -and $build.file.sha256 -ne $TranslationInputSHA256) { throw 'OMP metadata does not match the translation base checksum.' }
       $mirrorName = if ($nodeArch -eq 'x64') { 'omp-windows-x64.exe' } else { 'omp-windows-arm64.exe' }
       if ($Source -eq 'github') {
         $url = "https://github.com/can1357/oh-my-pi/releases/download/v$Version/$mirrorName"
@@ -163,7 +204,9 @@ try {
         $url = $build.download
         $hosts = @(([uri]$url).Host)
       }
-      Get-CheckedFile $url $build.file.sha256 (Join-Path $stage 'omp.exe') $hosts
+      $exe = Join-Path $stage 'omp.exe'
+      Get-CheckedFile $url $build.file.sha256 $exe $hosts
+      if ($TranslationSHA256) { Apply-OmpTranslation $exe }
     } else {
       # Use a local portable Node even if the machine has Node, to avoid changing it.
       $dist = 'https://nodejs.org/dist/latest-v22.x'
@@ -198,6 +241,12 @@ try {
         Run-Native $node @((Join-Path $stage 'node\node_modules\npm\bin\npm-cli.js'), 'ci', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', ('--cache=' + (Join-Path $stage 'npm-cache')))
       } finally { $env:Path = $oldPath; Pop-Location }
       Remove-Item -LiteralPath (Join-Path $app 'packages'),(Join-Path $stage 'npm-cache') -Recurse -Force
+      if ($TranslationSHA256) {
+        $packageDir = Join-Path $app 'node_modules\@earendil-works\pi-coding-agent'
+        $chunk = Join-Path $packageDir $TranslationFile
+        Run-Native $node @((Join-Path $PSScriptRoot 'apply-pi.cjs'), $chunk, (Join-Path $PSScriptRoot 'pi-zh.json'), $TranslationInputSHA256, $TranslationSHA256)
+        Run-Native $node @('--check', $chunk)
+      }
       if ($extensionIDs.Count) {
         $extensionsDir = Join-Path $stage 'extensions'
         New-Item -ItemType Directory -Path $extensionsDir | Out-Null
@@ -219,8 +268,9 @@ try {
         Remove-Item -LiteralPath $sfx -Force
       }
     }
-    $state = [ordered]@{ version = $Version; release = $stageName; previous = $null }
-    if ($prior) { $state.previous = @{ version = $prior.version; release = $prior.release } }
+    $state = [ordered]@{ version = $Version; release = $stageName; translation = $null; previous = $null }
+    if ($TranslationSHA256) { $state.translation = @{ language = 'zh-CN'; kind = $TranslationKind; sha256 = $TranslationSHA256 } }
+    if ($prior) { $state.previous = @{ version = $prior.version; release = $prior.release; translation = $prior.translation } }
     Probe-Version $state
     # Same launcher works across all version-pointer updates, including rollback.
     $launcher = Join-Path $bin "$Product.cmd"

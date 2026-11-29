@@ -26,10 +26,13 @@ var adapter []byte
 //go:embed stage-npm.cjs
 var npmStage []byte
 
+//go:embed translations/apply-pi.cjs
+var applyPiTranslation []byte
+
 //go:embed extensions/*.mjs
 var extensionFiles embed.FS
 
-const appVersion = "0.2.0"
+const appVersion = "0.3.0"
 
 var stable = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
 
@@ -128,7 +131,9 @@ func run(ctx context.Context, args []string) error {
 	action := fs.String("action", "install", "install, rollback or status")
 	root := fs.String("root", filepath.Join(os.Getenv("LOCALAPPDATA"), "PiOmpInstaller"), "owned installation root")
 	locale := fs.String("lang", os.Getenv("PI_INSTALLER_LANG"), "UI locale: zh, en, es, ja (unknown falls back to en)")
-	translated := fs.Bool("translated", false, "require a version-matched tested translation pack")
+	translated := fs.Bool("translated", false, "require a tested Chinese translation at the requested version")
+	piLanguage := fs.String("pi-language", "", "original, compatible, or adapted")
+	ompLanguage := fs.String("omp-language", "", "original, compatible, or adapted")
 	yes := fs.Bool("yes", false, "confirm changes without prompting")
 	dry := fs.Bool("dry-run", false, "resolve versions and print plan without installation")
 	addPath := fs.Bool("add-to-path", false, "append launcher directory to current-user PATH")
@@ -147,8 +152,8 @@ func run(ctx context.Context, args []string) error {
 		fmt.Println(appVersion)
 		return nil
 	}
-	if *translated {
-		return errors.New("no tested translation packs are published; original-language install is available without --translated (no silent downgrade)")
+	if *translated && (*piLanguage != "" || *ompLanguage != "") {
+		return errors.New("--translated cannot be combined with explicit product language flags")
 	}
 	if *action != "install" && *action != "rollback" && *action != "status" {
 		return errors.New("unsupported action")
@@ -209,12 +214,43 @@ func run(ctx context.Context, args []string) error {
 		return nil
 	}}
 	versions := map[string]string{}
+	requestedVersions := map[string]string{}
+	translations := map[string]*translationPack{}
+	languageModes := map[string]string{"pi": *piLanguage, "omp": *ompLanguage}
 	sources := map[string]string{"pi": *piSource, "omp": *ompSource}
+	packs, err := loadTranslations()
+	if err != nil {
+		return err
+	}
 	for _, p := range list {
 		if *action == "install" {
 			v, e := resolve(ctx, client, p, *version)
 			if e != nil {
 				return fmt.Errorf("resolve %s: %w", p, e)
+			}
+			requestedVersions[p] = v
+			compatible, adapted := translationOptions(packs, p, platformArch(), v, *version != "latest" || *translated)
+			mode := languageModes[p]
+			if *translated {
+				mode = "compatible"
+				if compatible == nil {
+					mode = "adapted"
+				}
+			} else if interactive && mode == "" {
+				mode, err = ui.chooseTranslation(p, v, compatible, adapted)
+				if err != nil {
+					return err
+				}
+			} else if mode == "" {
+				mode = "original"
+			}
+			pack, err := pickTranslation(mode, p, v, compatible, adapted)
+			if err != nil {
+				return err
+			}
+			translations[p] = pack
+			if pack != nil {
+				v = pack.Version
 			}
 			versions[p] = v
 			if interactive {
@@ -251,7 +287,8 @@ func run(ctx context.Context, args []string) error {
 			productName = "OMP"
 		}
 		if *action == "install" {
-			plan = append(plan, fmt.Sprintf("%s %s  ·  %s: %s", productName, versions[p], ui.tr("Locked source", "锁定源", "Fuente fijada", "固定した配布元"), sourceName(p, sources[p])))
+			source := sourceName(p, sources[p])
+			plan = append(plan, fmt.Sprintf("%s %s  ·  %s  ·  %s: %s", productName, versions[p], ui.describeTranslation(translations[p], requestedVersions[p]), ui.tr("Locked source", "锁定源", "Fuente fijada", "固定した配布元"), source))
 		} else {
 			plan = append(plan, fmt.Sprintf("%s %s", *action, productName))
 		}
@@ -315,6 +352,22 @@ func run(ctx context.Context, args []string) error {
 			return err
 		}
 	}
+	if translations["pi"] != nil {
+		for name, data := range map[string][]byte{"apply-pi.cjs": applyPiTranslation, "pi-zh.json": piTranslationDictionary} {
+			if err := os.WriteFile(filepath.Join(temp, name), data, 0600); err != nil {
+				return err
+			}
+		}
+	}
+	if pack := translations["omp"]; pack != nil {
+		patches, err := json.Marshal(pack.Patches)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(temp, "omp-zh.json"), patches, 0600); err != nil {
+			return err
+		}
+	}
 	for _, id := range selectedExtensions {
 		name := id + ".mjs"
 		data, err := extensionFiles.ReadFile("extensions/" + name)
@@ -329,6 +382,7 @@ func run(ctx context.Context, args []string) error {
 		a := []string{"-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Product", p, "-Action", *action, "-Root", *root}
 		if versions[p] != "" {
 			a = append(a, "-Version", versions[p], "-Source", sources[p])
+			a = append(a, translationArguments(translations[p])...)
 		}
 		if p == "pi" && len(selectedExtensions) != 0 {
 			a = append(a, "-Extensions", strings.Join(selectedExtensions, ","))

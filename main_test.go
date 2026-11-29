@@ -66,11 +66,34 @@ func TestDryRunNoWrite(t *testing.T) {
 	}
 }
 func TestTranslationRefusal(t *testing.T) {
-	e := run(context.Background(), []string{"--product", "pi", "--translated", "--yes"})
-	if e == nil || !strings.Contains(e.Error(), "no tested translation") {
+	e := run(context.Background(), []string{"--product", "pi", "--version", "0.0.0", "--translated", "--dry-run"})
+	if e == nil || !strings.Contains(e.Error(), "Chinese translation unavailable") {
 		t.Fatal(e)
 	}
 }
+func TestTranslationSelection(t *testing.T) {
+	packs, err := loadTranslations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ product, latest, previous string }{
+		{"pi", "1.7.0", "1.6.1"}, {"omp", "19.3.0", "19.2.1"},
+	} {
+		compatible, adapted := translationOptions(packs, tc.product, "amd64", tc.latest, false)
+		if compatible == nil || compatible.Version != tc.previous || adapted == nil || adapted.Version != tc.latest {
+			t.Fatalf("unexpected choices for %s", tc.product)
+		}
+		compatible, adapted = translationOptions(packs, tc.product, "amd64", tc.latest, true)
+		if compatible != nil || adapted == nil {
+			t.Fatalf("exact %s must not downgrade", tc.product)
+		}
+		compatible, adapted = translationOptions(packs, tc.product, "arm64", tc.latest, false)
+		if compatible != nil || adapted != nil {
+			t.Fatalf("enabled unverified architecture for %s", tc.product)
+		}
+	}
+}
+
 func TestBadAction(t *testing.T) {
 	if e := run(context.Background(), []string{"--product", "pi", "--action", "erase"}); e == nil {
 		t.Fatal("accepted erase")
