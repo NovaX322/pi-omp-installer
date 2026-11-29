@@ -1,56 +1,38 @@
 # Pi / OMP Windows Installer
 
-一个全新的 Windows 安装器 MVP，用单个 `.cmd` 入口提供 Pi 或 OMP 的 CLI 选择，并调用对应的官方 PowerShell 安装器。
+Windows x64 / ARM64 预览版。数字菜单可选 Pi、OMP 或两者，也支持命令行参数用于自动化。安装默认使用当前用户的 `%LOCALAPPDATA%\PiOmpInstaller`，显式指定 `-Root` 可换目录。已有目录须由本安装器管理。
 
-## 使用
+## 本地试用
 
-在 `cmd.exe` 或资源管理器中运行：
+在 Windows x64 上用 Go 1.24 或更新版本构建，再从 CMD 运行：
 
 ```bat
+mkdir dist
+ go build -trimpath -o dist\pi-omp-installer-windows-amd64.exe .
 install.cmd
 ```
 
-也可以直接指定产品并执行无交互演练：
+ARM64 上把输出文件名改成 `pi-omp-installer-windows-arm64.exe`。正式发布后，`install.cmd` 也可通过同目录下的 `installer.ps1` 下载固定版本的 Release 产物并校验 SHA-256。
 
 ```bat
-install.cmd -Product pi -DryRun
-install.cmd -Product omp -DryRun
+install.cmd -Product both -DryRun
+install.cmd -Product pi -Version 1.7.0 -Root "%LOCALAPPDATA%\PiOmpInstaller" -Yes
+install.cmd -Product omp -Action status
+install.cmd -Product omp -Action rollback
 ```
 
-正式安装前会显示产品、版本通道、下载源、系统架构和 PowerShell 版本，并要求确认。`-Yes` 可用于自动确认，但仅适合受控环境。
+`-DryRun` 在选择 `latest` 时会查询版本元数据。指定版本时建议选一个产品，因为 Pi 和 OMP 的版本号各自独立。`-AddToPath` 将启动器目录追加到用户 PATH，新终端生效。若旧命令优先，可直接运行安装目录中的 `bin\pi.cmd` 或 `bin\omp.cmd`。
 
-## 当前范围
+## 版本和下载
 
-- Windows 10/11，AMD64 或 ARM64。
-- Windows PowerShell 5.1 或 PowerShell 7+。
-- 普通用户权限优先；安装器不主动请求管理员权限。
-- 需要访问 `https://pi.dev/install.ps1` 和 `https://omp.sh/install.ps1`。
-- 当前只允许 stable 正式版和官方源。
-- Pi/OMP 的运行时、Node/Bun、Git Bash、PATH 以及具体安装目录由各自官方安装器负责。
-- 当前没有修改镜像源、版本解析、卸载和自定义安装目录。
+- 默认解析两个产品各自的稳定版本，并在一次安装内固定版本号。`-Version X.Y.Z` 可显式选版。
+- Pi 使用官方版本清单和 npm 锁文件，缺失的完整性字段只从同版本官方清单按包名、版本及 URL 补齐。便携 Node 与所需的便携 Git Bash 均按上游 SHA-256 校验后使用。已安装于默认目录的 Git Bash 可复用。
+- OMP 使用官方独立二进制。主源下载失败或 SHA-256 不符时尝试同版本 GitHub 资产，并使用同一 SHA-256 校验。
+- 每个产品分别验证版本并切换当前版本指针。`-Action rollback` 在当前版本与上一版之间切换。安装器不迁移产品数据；安装多个产品时，每个产品独立提交。失败阶段与旧版本可能继续占用磁盘空间。
+- 安装器标题按系统 UI 语言尝试中文、英语、西班牙语和日语，其他语言使用英语。其余提示部分使用英语及中英双语。产品翻译包和插件未随本版提供；显式请求 `-Translated` 会得到清晰错误。
 
-## 安全边界
+## 验证范围
 
-安装器会下载并执行官方 PowerShell 脚本。首次正式执行前应审阅对应脚本内容，并确认下载域名、发布流程和校验策略符合预期。MVP 不会把任意用户输入拼接进下载 URL，也不会自动修改系统级执行策略。
+在 Windows 11 x64 与 Windows PowerShell 5.1 上通过 Go 单元测试、`go vet`、PowerShell 语法检查以及本地引导。已在带中文和空格的独立目录装好 Pi 1.6.1 / 1.7.0、OMP 19.2.1 / 19.3.0，并通过各自的 `.cmd --version` 验证重复安装及双向回退。Pi 的 npm 下载重试在真实断线后成功恢复。
 
-## 验证记录
-
-已完成静态检查目标：
-
-1. `cmd.exe` 能启动 PowerShell 入口。
-2. PowerShell 脚本包含 Windows、架构、PowerShell 版本和官方源连通性检查。
-3. `-DryRun` 不执行官方安装器，仅输出将执行的动作。
-4. 默认 CLI 在执行前展示摘要并要求确认。
-
-尚需在 Execute 环境中验证：
-
-- Windows 10 22H2 AMD64 干净虚拟机。
-- Windows 11 AMD64 干净虚拟机。
-- Windows 11 ARM64 或 ARM64 模拟环境。
-- PowerShell 5.1 与 PowerShell 7+。
-- 官方源不可达、代理拦截、拒绝权限、用户 PATH 尚未刷新等失败路径。
-- Pi 与 OMP 正式安装后的 `pi --version` / `omp --version`。
-
-## 后续 TUI 评估
-
-CLI 已先于 TUI，因为它更容易在 `cmd.exe`、重定向输出和干净环境中诊断。TUI 可以在后续增加，但必须保留非交互 CLI 和 `-DryRun`，并测试 Windows Terminal、传统控制台、输出重定向和 Ctrl+C 行为。
+Windows 10、干净系统、ARM64 实机、无 Git Bash 的便携依赖路径、用户 PATH 持久化和交互式产品会话仍需验证。当前为预览版。
