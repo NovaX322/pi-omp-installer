@@ -2,17 +2,25 @@
 
 Windows x64 / ARM64 预览版。数字菜单可选 Pi、OMP 或两者，也支持命令行参数用于自动化。安装默认使用当前用户的 `%LOCALAPPDATA%\PiOmpInstaller`，显式指定 `-Root` 可换目录。已有目录须由本安装器管理。
 
-## 本地试用
+## 下载与试用
 
-在 Windows x64 上用 Go 1.24 或更新版本构建，再从 CMD 运行：
+从 [v0.1.0 预发布页](https://github.com/NovaX322/pi-omp-installer/releases/tag/v0.1.0) 下载便携 ZIP 和 `SHA256SUMS`，核对 ZIP 的 SHA-256，解压后运行 `install.cmd`。安装 Pi 或 OMP 时仍需联网下载产品和所需依赖。
+
+也可在 CMD 中运行以下一行，联网下载引导脚本并打开安装菜单：
+
+```bat
+powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; $p=Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('N')+'.ps1'); try { [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -UseBasicParsing 'https://pi-omp-installer.dim-stars.workers.dev/install.ps1' -OutFile $p -TimeoutSec 60; & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $p; exit $LASTEXITCODE } finally { Remove-Item -LiteralPath $p -ErrorAction SilentlyContinue }"
+```
+
+也可以在 Windows x64 上用 Go 1.24 或更新版本构建，再从 CMD 运行：
 
 ```bat
 mkdir dist
- go build -trimpath -o dist\pi-omp-installer-windows-amd64.exe .
+go build -trimpath -o dist\pi-omp-installer-windows-amd64.exe .
 install.cmd
 ```
 
-ARM64 上把输出文件名改成 `pi-omp-installer-windows-arm64.exe`。正式发布后，`install.cmd` 也可通过同目录下的 `installer.ps1` 下载固定版本的 Release 产物并校验 SHA-256。
+ARM64 上把输出文件名改成 `pi-omp-installer-windows-arm64.exe`。若同目录下没有本地构建，`install.cmd` 会通过 `installer.ps1` 下载固定版本的 Release 产物并校验 SHA-256。直接下载失败时会尝试便携 ZIP。
 
 ```bat
 install.cmd -Product both -DryRun

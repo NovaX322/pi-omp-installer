@@ -29,12 +29,29 @@ try {
     $temporary = Join-Path ([IO.Path]::GetTempPath()) ('pi-omp-bootstrap-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $temporary | Out-Null
     $base = "https://github.com/NovaX322/pi-omp-installer/releases/download/v$release"
-    $manifest = (Invoke-WebRequest -UseBasicParsing "$base/SHA256SUMS" -TimeoutSec 60).Content
-    $m = [regex]::Match($manifest, ('(?m)^([a-fA-F0-9]{64})  ' + [regex]::Escape($name) + '\r?$'))
-    if (-not $m.Success) { throw 'Release checksum not found; refusing to execute.' }
+    $manifestPath = Join-Path $temporary 'SHA256SUMS'
+    Invoke-WebRequest -UseBasicParsing "$base/SHA256SUMS" -OutFile $manifestPath -TimeoutSec 60
+    $manifest = [IO.File]::ReadAllText($manifestPath)
+    function Get-ReleaseHash([string]$FileName) {
+      $match = [regex]::Match($manifest, ('(?m)^([a-fA-F0-9]{64}) [ *]' + [regex]::Escape($FileName) + '\r?$'))
+      if (-not $match.Success) { throw "Release checksum missing: $FileName" }
+      return $match.Groups[1].Value
+    }
+    $expected = Get-ReleaseHash $name
     $exe = Join-Path $temporary $name
-    Invoke-WebRequest -UseBasicParsing "$base/$name" -OutFile $exe -TimeoutSec 900
-    if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -ne $m.Groups[1].Value) { throw 'Release SHA256 mismatch.' }
+    try {
+      Invoke-WebRequest -UseBasicParsing "$base/$name" -OutFile $exe -TimeoutSec 45
+    } catch {
+      Write-Warning 'Direct download failed. Trying the portable ZIP.'
+      $zipName = "pi-omp-installer-v$release-portable.zip"
+      $zipHash = Get-ReleaseHash $zipName
+      $zip = Join-Path $temporary $zipName
+      Invoke-WebRequest -UseBasicParsing "$base/$zipName" -OutFile $zip -TimeoutSec 120
+      if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $zipHash) { throw 'Portable ZIP SHA256 mismatch.' }
+      Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $temporary 'bundle')
+      $exe = Join-Path $temporary "bundle\dist\$name"
+    }
+    if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -ne $expected) { throw 'Release SHA256 mismatch.' }
   }
   if (-not $Lang) {
     $Lang = if ($env:PI_INSTALLER_LANG) { $env:PI_INSTALLER_LANG } else { [Globalization.CultureInfo]::CurrentUICulture.Name }

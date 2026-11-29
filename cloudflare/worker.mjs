@@ -1,4 +1,6 @@
 const repository = 'https://github.com/NovaX322/pi-omp-installer';
+const release = 'v0.1.0';
+const downloads = `${repository}/releases/download/${release}`;
 
 const preview = `<!doctype html>
 <html lang="zh-CN">
@@ -17,8 +19,8 @@ const preview = `<!doctype html>
   <main>
     <h1>Pi / OMP Windows 安装器</h1>
     <p>安装 Pi、OMP 或两者。可选择目录、指定版本并回退到上一个安装版本。</p>
-    <p>预览入口已上线。安装包与校验文件将在 GitHub Releases 发布。</p>
-    <p><a href="${repository}/releases">打开 GitHub Releases</a></p>
+    <p>下载便携 ZIP 和 SHA-256 校验文件。校验后解压并运行 <code>install.cmd</code>。</p>
+    <p><a href="${downloads}/pi-omp-installer-${release}-portable.zip">下载 Windows 预览版</a> · <a href="${downloads}/SHA256SUMS">SHA-256</a> · <a href="${repository}/releases/tag/${release}">发布说明</a></p>
   </main>
 </body>
 </html>`;
@@ -39,6 +41,10 @@ export default {
     if (pathname === '/healthz') {
       headers.set('Content-Type', 'application/json; charset=utf-8');
       return new Response(head ? null : JSON.stringify({ service: 'pi-omp-installer', status: 'ok' }), { headers });
+    }
+    if (pathname === '/install.ps1') {
+      headers.set('Location', `${downloads}/installer.ps1`);
+      return new Response(null, { status: 302, headers });
     }
     if (pathname !== '/') return new Response(head ? null : 'Not found', { status: 404, headers });
     headers.set('Content-Type', 'text/html; charset=utf-8');
