@@ -3,7 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -23,7 +23,13 @@ import (
 //go:embed adapter.ps1
 var adapter []byte
 
-const appVersion = "0.1.0"
+//go:embed stage-npm.cjs
+var npmStage []byte
+
+//go:embed extensions/*.mjs
+var extensionFiles embed.FS
+
+const appVersion = "0.2.0"
 
 var stable = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
 
@@ -84,10 +90,7 @@ func resolve(ctx context.Context, client *http.Client, product, requested string
 		}
 		version = data.Version
 	} else {
-		target := "windows-x86_64"
-		if runtime.GOARCH == "arm64" {
-			target = "windows-arm64"
-		}
+		target, _ := ompTarget()
 		var data struct {
 			Build struct {
 				Version string `json:"version"`
@@ -130,6 +133,10 @@ func run(ctx context.Context, args []string) error {
 	dry := fs.Bool("dry-run", false, "resolve versions and print plan without installation")
 	addPath := fs.Bool("add-to-path", false, "append launcher directory to current-user PATH")
 	showVersion := fs.Bool("version-info", false, "print installer version")
+	plain := fs.Bool("plain", false, "use the numeric menu")
+	piSource := fs.String("pi-source", "official", "official or npmmirror")
+	ompSource := fs.String("omp-source", "official", "official or github")
+	extensions := fs.String("pi-extensions", "", "comma-separated context-meter,prompt-checklist")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -146,27 +153,28 @@ func run(ctx context.Context, args []string) error {
 	if *action != "install" && *action != "rollback" && *action != "status" {
 		return errors.New("unsupported action")
 	}
+	interactive := *product == ""
+	ui := installerUI{input: bufio.NewReader(os.Stdin), lang: language(*locale)}
+	if interactive && !*plain {
+		if restore, ok := openConsole(); ok {
+			defer restore()
+			ui.color = true
+		}
+	}
 	fmt.Println(heading(*locale))
-	fmt.Println("Product UI language is separate; translations/plugins are not bundled.")
-	reader := bufio.NewReader(os.Stdin)
-	if *product == "" {
-		v, e := readLine(reader, "1. Pi  2. OMP  3. Both / 两者\nSelect / 选择 [1-3]: ")
-		if e != nil {
-			return errors.New("input required: use --product pi|omp|both for noninteractive mode")
+	if interactive {
+		choice, err := ui.menu(ui.tr("Choose products", "选择产品", "Elegir productos", "製品を選択"), []string{"Pi", "OMP", ui.tr("Pi + OMP", "Pi + OMP（两者）", "Pi + OMP", "Pi + OMP")})
+		if err != nil {
+			return err
 		}
-		switch v {
-		case "1":
-			*product = "pi"
-		case "2":
-			*product = "omp"
-		case "3":
-			*product = "both"
-		default:
-			return errors.New("invalid selection")
+		*product = []string{"pi", "omp", "both"}[choice]
+		if ui.color {
+			resetConsoleInput()
 		}
-		v, e = readLine(reader, "Install directory / 安装目录 ["+*root+"]: ")
-		if e != nil {
-			return e
+		prompt := ui.tr("Install directory", "安装目录", "Directorio de instalación", "インストール先")
+		v, err := readLine(ui.input, fmt.Sprintf("%s [%s]: ", prompt, *root))
+		if err != nil {
+			return errCancelled
 		}
 		if v != "" {
 			*root = v
@@ -201,6 +209,7 @@ func run(ctx context.Context, args []string) error {
 		return nil
 	}}
 	versions := map[string]string{}
+	sources := map[string]string{"pi": *piSource, "omp": *ompSource}
 	for _, p := range list {
 		if *action == "install" {
 			v, e := resolve(ctx, client, p, *version)
@@ -208,10 +217,64 @@ func run(ctx context.Context, args []string) error {
 				return fmt.Errorf("resolve %s: %w", p, e)
 			}
 			versions[p] = v
+			if interactive {
+				picked, err := ui.chooseSource(ctx, client, p, v)
+				if err != nil {
+					return err
+				}
+				sources[p] = picked
+			}
+			if err := validateSource(p, sources[p]); err != nil {
+				return err
+			}
 		}
-		fmt.Printf("%s %s %s -> %s\n", *action, p, versions[p], *root)
 	}
-	fmt.Printf("PATH change: %t; configs/credentials: untouched; portable dependencies: automatic\n", *addPath)
+	if *action == "install" && versions["pi"] != "" && interactive && versions["pi"] != extensionVersion {
+		fmt.Printf("Pi %s: optional extensions are validated for Pi %s only.\n", versions["pi"], extensionVersion)
+	}
+	if *action == "install" && versions["pi"] == extensionVersion && interactive {
+		chosen, err := ui.selectExtensions()
+		if err != nil {
+			return err
+		}
+		*extensions = chosen
+	}
+	selectedExtensions, err := validateExtensions(*extensions, versions["pi"])
+	if err != nil {
+		return err
+	}
+	planTitle := ui.tr("Installation plan", "安装确认", "Plan de instalación", "インストール内容")
+	plan := []string{ui.tr("Directory", "目录", "Directorio", "インストール先") + ": " + *root}
+	for _, p := range list {
+		productName := "Pi"
+		if p == "omp" {
+			productName = "OMP"
+		}
+		if *action == "install" {
+			plan = append(plan, fmt.Sprintf("%s %s  ·  %s: %s", productName, versions[p], ui.tr("Locked source", "锁定源", "Fuente fijada", "固定した配布元"), sourceName(p, sources[p])))
+		} else {
+			plan = append(plan, fmt.Sprintf("%s %s", *action, productName))
+		}
+	}
+	if versions["pi"] != "" {
+		labels := strings.Join(selectedExtensions, ", ")
+		if labels == "" {
+			labels = ui.tr("None", "不安装", "Ninguna", "なし")
+		}
+		plan = append(plan, ui.tr("Pi extensions", "Pi 扩展", "Extensiones de Pi", "Pi 拡張")+": "+labels)
+		plan = append(plan, ui.tr("Pi runtime and metadata use their upstream sites.", "Pi 运行时和版本清单从各自的上游站点下载。", "El entorno y los metadatos de Pi se descargan de sus sitios oficiales.", "Pi のランタイムとメタデータは配布元から取得します。"))
+	}
+	pathNote := ui.tr("User PATH: unchanged", "用户 PATH：保持原样", "PATH de usuario: sin cambios", "ユーザー PATH：変更なし")
+	if *addPath {
+		pathNote = ui.tr("User PATH: add launchers", "用户 PATH：添加启动器目录", "PATH de usuario: añadir iniciadores", "ユーザー PATH：起動コマンドを追加")
+	}
+	plan = append(plan, pathNote)
+	if !ui.color || *yes || *dry {
+		ui.section(planTitle)
+		for _, line := range plan {
+			fmt.Println("  " + line)
+		}
+	}
 	if *dry {
 		fmt.Println("Dry run: no install files or PATH changes.")
 		return nil
@@ -223,10 +286,20 @@ func run(ctx context.Context, args []string) error {
 		return errors.New("Windows x64/ARM64 only")
 	}
 	if !*yes {
-		s, e := readLine(reader, "Proceed / 继续? [y/N]: ")
-		if e != nil || !strings.EqualFold(s, "y") {
-			return errors.New("cancelled; no installation performed")
+		if ui.color {
+			choice, err := ui.keyMenu(planTitle, []string{ui.tr("Cancel", "取消", "Cancelar", "中止"), ui.tr("Install", "开始安装", "Instalar", "インストール開始")}, nil, plan)
+			if err != nil || choice != 1 {
+				return errCancelled
+			}
+		} else {
+			s, err := readLine(ui.input, ui.tr("Proceed? [y/N]: ", "继续? [y/N]: ", "¿Continuar? [y/N]: ", "続けますか？ [y/N]: "))
+			if err != nil || !strings.EqualFold(s, "y") {
+				return errCancelled
+			}
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	temp, err := os.MkdirTemp("", "pi-omp-adapter-")
 	if err != nil {
@@ -237,10 +310,28 @@ func run(ctx context.Context, args []string) error {
 	if err := os.WriteFile(script, adapter, 0600); err != nil {
 		return err
 	}
+	if versions["pi"] != "" {
+		if err := os.WriteFile(filepath.Join(temp, "stage-npm.cjs"), npmStage, 0600); err != nil {
+			return err
+		}
+	}
+	for _, id := range selectedExtensions {
+		name := id + ".mjs"
+		data, err := extensionFiles.ReadFile("extensions/" + name)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(temp, name), data, 0600); err != nil {
+			return err
+		}
+	}
 	for _, p := range list {
 		a := []string{"-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Product", p, "-Action", *action, "-Root", *root}
 		if versions[p] != "" {
-			a = append(a, "-Version", versions[p])
+			a = append(a, "-Version", versions[p], "-Source", sources[p])
+		}
+		if p == "pi" && len(selectedExtensions) != 0 {
+			a = append(a, "-Extensions", strings.Join(selectedExtensions, ","))
 		}
 		if *addPath {
 			a = append(a, "-AddToPath")
@@ -250,7 +341,10 @@ func run(ctx context.Context, args []string) error {
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = os.Stderr
 		if err := cmd.Run(); err != nil {
-			return fmt.Errorf("%s failed (other products are independent): %w", p, err)
+			if *action == "install" {
+				return fmt.Errorf("%s failed with locked source %q: %w. Restart to retry or explicitly select another source", p, sources[p], err)
+			}
+			return fmt.Errorf("%s failed: %w", p, err)
 		}
 	}
 	fmt.Println("Done. Open a new terminal if PATH was changed. Existing commands are not replaced.")

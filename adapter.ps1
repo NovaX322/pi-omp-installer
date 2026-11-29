@@ -4,6 +4,8 @@ param(
   [ValidateSet('install','rollback')][string]$Action = 'install',
   [Parameter(Mandatory)][string]$Root,
   [string]$Version,
+  [ValidateSet('official','npmmirror','github')][string]$Source = 'official',
+  [string]$Extensions,
   [switch]$AddToPath
 )
 $ErrorActionPreference = 'Stop'
@@ -11,6 +13,12 @@ $ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 if ($PSVersionTable.PSVersion -lt [version]'5.1' -or $env:OS -ne 'Windows_NT') { throw 'Windows PowerShell 5.1+ is required.' }
+if (($Product -eq 'omp' -and $Source -eq 'npmmirror') -or ($Product -eq 'pi' -and $Source -eq 'github')) { throw 'Unsupported download source for this product.' }
+$extensionIDs = @()
+if ($Extensions) {
+  if ($Product -ne 'pi' -or $Version -ne '1.7.0' -or $Extensions -notmatch '^(context-meter|prompt-checklist)(,(context-meter|prompt-checklist))*$') { throw 'Unsupported Pi extensions selection.' }
+  $extensionIDs = @($Extensions.Split(',') | Select-Object -Unique)
+}
 $Root = [IO.Path]::GetFullPath($Root)
 # CMD launchers cannot represent all legal NTFS names safely.
 if ($Root -match '[%"!&|<>^\r\n]' -or $Root.StartsWith('\\')) { throw 'Root contains unsupported CMD metacharacters or is a UNC path.' }
@@ -60,22 +68,55 @@ try {
     Assert-Https $Url
     Invoke-RestMethod -Uri $Url -TimeoutSec 60 -Headers @{ 'User-Agent' = 'pi-omp-installer/0.1' }
   }
-  function Get-CheckedFile([string[]]$Urls, [string]$Hash, [string]$Destination) {
+  function Get-CheckedFile([string]$Url, [string]$Hash, [string]$Destination, [string[]]$AllowedHosts) {
     if ($Hash -notmatch '^[a-fA-F0-9]{64}$') { throw 'Missing SHA256.' }
-    $last = ''
-    foreach ($url in $Urls) {
-      Assert-Https $url
-      $part = "$Destination.part"
+    $part = "$Destination.part"
+    $response = $null
+    try {
+      $next = [uri]$Url
+      for ($hop = 0; $hop -le 5; $hop++) {
+        Assert-Https $next.AbsoluteUri
+        if ($next.Port -ne 443 -or $AllowedHosts -notcontains $next.Host) { throw "Redirect outside selected source: $($next.Host)" }
+        $req = [Net.HttpWebRequest]::Create($next)
+        $req.AllowAutoRedirect = $false
+        $req.UserAgent = 'pi-omp-installer'
+        $req.Timeout = 45000
+        $req.ReadWriteTimeout = 45000
+        $response = $req.GetResponse()
+        if ([int]$response.StatusCode -eq 200) { break }
+        $location = $response.Headers['Location']
+        $response.Close()
+        $response = $null
+        if (-not $location) { throw 'Download returned an unexpected response.' }
+        $next = New-Object Uri($next, $location)
+      }
+      if (-not $response) { throw 'Too many download redirects.' }
+      Write-Host "Downloading from $($next.Host): $($next.AbsolutePath)"
+      $inputStream = $response.GetResponseStream()
+      $outputStream = [IO.File]::Create($part)
       try {
-        Write-Host "Downloading $url"
-        Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $part -TimeoutSec 900
-        if ((Get-FileHash -LiteralPath $part -Algorithm SHA256).Hash -ne $Hash) { throw 'SHA256 mismatch.' }
-        Move-Item -LiteralPath $part -Destination $Destination -Force
-        return
-      } catch { $last = $_.Exception.Message; Write-Warning "Source failed: $last" }
-      finally { Remove-Item -LiteralPath $part -Force -ErrorAction SilentlyContinue }
+        $buffer = New-Object byte[] 65536
+        $received = 0L
+        $reportAt = 0L
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        while (($count = $inputStream.Read($buffer, 0, $buffer.Length)) -gt 0) {
+          $outputStream.Write($buffer, 0, $count)
+          $received += $count
+          if ($clock.ElapsedMilliseconds -ge $reportAt) {
+            $reportAt = $clock.ElapsedMilliseconds + 1500
+            $progressText = '{0:N1} MiB' -f ($received / 1MB)
+            if ($response.ContentLength -gt 0) { $progressText += ' / {0:N1} MiB ({1:N0}%)' -f ($response.ContentLength / 1MB), (100 * $received / $response.ContentLength) }
+            Write-Host "  $progressText"
+          }
+        }
+        Write-Host ('  Downloaded {0:N1} MiB; verifying SHA-256' -f ($received / 1MB))
+      } finally { $outputStream.Dispose(); $inputStream.Dispose() }
+      if ((Get-FileHash -LiteralPath $part -Algorithm SHA256).Hash -ne $Hash) { throw 'SHA256 mismatch.' }
+      Move-Item -LiteralPath $part -Destination $Destination -Force
+    } finally {
+      if ($response) { $response.Close() }
+      Remove-Item -LiteralPath $part -Force -ErrorAction SilentlyContinue
     }
-    throw "All verified sources failed: $last"
   }
   function Run-Native([string]$File, [string[]]$Arguments) {
     $old = $ErrorActionPreference
@@ -115,8 +156,14 @@ try {
       $build = Get-Json "https://build.stencil.so/api/products/omp/versions/$Version/$target"
       if ($build.build.version -ne $Version) { throw 'OMP build version mismatch.' }
       $mirrorName = if ($nodeArch -eq 'x64') { 'omp-windows-x64.exe' } else { 'omp-windows-arm64.exe' }
-      $urls = @($build.download, "https://github.com/can1357/oh-my-pi/releases/download/v$Version/$mirrorName")
-      Get-CheckedFile $urls $build.file.sha256 (Join-Path $stage 'omp.exe')
+      if ($Source -eq 'github') {
+        $url = "https://github.com/can1357/oh-my-pi/releases/download/v$Version/$mirrorName"
+        $hosts = @('github.com','release-assets.githubusercontent.com','objects.githubusercontent.com')
+      } else {
+        $url = $build.download
+        $hosts = @(([uri]$url).Host)
+      }
+      Get-CheckedFile $url $build.file.sha256 (Join-Path $stage 'omp.exe') $hosts
     } else {
       # Use a local portable Node even if the machine has Node, to avoid changing it.
       $dist = 'https://nodejs.org/dist/latest-v22.x'
@@ -124,7 +171,7 @@ try {
       $match = [regex]::Match($sums, "(?m)^([a-f0-9]{64})\s+(node-v[^\s]+-win-$nodeArch\.zip)\r?$")
       if (-not $match.Success) { throw 'No matching Node distribution.' }
       $zip = Join-Path $stage 'node.zip'
-      Get-CheckedFile @("$dist/$($match.Groups[2].Value)") $match.Groups[1].Value $zip
+      Get-CheckedFile "$dist/$($match.Groups[2].Value)" $match.Groups[1].Value $zip @('nodejs.org')
       $unpack = Join-Path $stage 'unpack'
       Expand-Archive -LiteralPath $zip -DestinationPath $unpack
       $extracted = Join-Path $unpack ($match.Groups[2].Value -replace '\.zip$','')
@@ -143,38 +190,19 @@ try {
       }
       $pkg = Get-Content -LiteralPath (Join-Path $app 'package.json') -Raw | ConvertFrom-Json
       if ($pkg.version -ne $Version -or $pkg.dependencies.'@earendil-works/pi-coding-agent' -ne $Version) { throw 'Pi package version mismatch.' }
-      # Windows PowerShell 5.1 cannot parse package-lock's empty root key.
-      $check = @'
-const fs = require('fs');
-const p = JSON.parse(fs.readFileSync(process.argv[1], 'utf8'));
-const release = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
-if (release.version !== process.argv[2] || p.packages['node_modules/@earendil-works/pi-coding-agent'].version !== process.argv[2]) throw Error('Pi lockfile version mismatch');
-for (const [name, dep] of Object.entries(p.packages)) {
-  if (!name) continue;
-  if (!dep.integrity) {
-    const own = release.packages.find(x => name === 'node_modules/' + x.name && dep.version === x.version && dep.resolved === x.tarball);
-    if (own) dep.integrity = own.integrity;
-  }
-  if (!/^https:\/\/registry\.npmjs\.org\//.test(dep.resolved || '') || !/^sha(256|384|512)-/.test(dep.integrity || '')) throw Error('Unverified npm dependency: ' + name);
-}
-fs.writeFileSync(process.argv[1], JSON.stringify(p, null, 2));
-'@
-      Run-Native $node @('-e', $check, (Join-Path $app 'package-lock.json'), $Version, (Join-Path $app 'release.json'))
+      Run-Native $node @((Join-Path $PSScriptRoot 'stage-npm.cjs'), $app, $Version, $Source)
       Push-Location $app
       $oldPath = $env:Path
       try {
         $env:Path = (Join-Path $stage 'node') + ';' + $env:Path
-        for ($attempt = 1; $attempt -le 3; $attempt++) {
-          try {
-            Run-Native $node @((Join-Path $stage 'node\node_modules\npm\bin\npm-cli.js'), 'ci', '--ignore-scripts', '--no-audit', '--no-fund', '--registry=https://registry.npmjs.org/', '--fetch-retries=3', '--fetch-retry-mintimeout=3000', '--fetch-timeout=120000')
-            break
-          } catch {
-            if ($attempt -eq 3) { throw }
-            Write-Warning "npm failed; retry $attempt/3 with the same integrity-locked dependency graph."
-            Start-Sleep -Seconds 3
-          }
-        }
+        Run-Native $node @((Join-Path $stage 'node\node_modules\npm\bin\npm-cli.js'), 'ci', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', ('--cache=' + (Join-Path $stage 'npm-cache')))
       } finally { $env:Path = $oldPath; Pop-Location }
+      Remove-Item -LiteralPath (Join-Path $app 'packages'),(Join-Path $stage 'npm-cache') -Recurse -Force
+      if ($extensionIDs.Count) {
+        $extensionsDir = Join-Path $stage 'extensions'
+        New-Item -ItemType Directory -Path $extensionsDir | Out-Null
+        foreach ($id in $extensionIDs) { Copy-Item -LiteralPath (Join-Path $PSScriptRoot "$id.mjs") -Destination $extensionsDir }
+      }
       # Install portable Bash only when it cannot be found. Never edit user settings.
       $bash = Join-Path $env:ProgramFiles 'Git\bin\bash.exe'
       if (-not (Test-Path -LiteralPath $bash)) {
@@ -184,7 +212,7 @@ fs.writeFileSync(process.argv[1], JSON.stringify(p, null, 2));
         if (-not $asset -or $asset.digest -notmatch '^sha256:([a-f0-9]{64})$') { throw 'No verified PortableGit asset.' }
         $gitHash = $Matches[1]
         $sfx = Join-Path $stage 'git.7z.exe'
-        Get-CheckedFile @($asset.browser_download_url) $gitHash $sfx
+        Get-CheckedFile $asset.browser_download_url $gitHash $sfx @('github.com','release-assets.githubusercontent.com','objects.githubusercontent.com')
         $gitDir = Join-Path $stage 'git'
         $p = Start-Process -FilePath $sfx -ArgumentList @('-y', "-o`"$gitDir`"") -Wait -PassThru
         if ($p.ExitCode -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $gitDir 'bin\bash.exe'))) { throw 'PortableGit extraction failed.' }
@@ -206,7 +234,12 @@ if (!r.startsWith(dir + path.sep)) throw new Error('Invalid release pointer');
 const env = {...process.env};
 const bins = [path.join(r, 'node'), path.join(r, 'git', 'bin'), path.join(r, 'git', 'cmd')];
 env.PATH = bins.join(path.delimiter) + path.delimiter + (env.PATH || '');
-const p = cp.spawnSync(path.join(r, 'node', 'node.exe'), [path.join(r, 'app', 'node_modules', '@earendil-works', 'pi-coding-agent', 'dist', 'bundle', 'cli.js'), ...process.argv.slice(2)], {stdio:'inherit',env});
+const bundled = ['context-meter', 'prompt-checklist'].flatMap(id => {
+  const file = path.join(r, 'extensions', id + '.mjs');
+  return fs.existsSync(file) ? ['--extension', file] : [];
+});
+const cli = path.join(r, 'app', 'node_modules', '@earendil-works', 'pi-coding-agent', 'dist', 'bundle', 'cli.js');
+const p = cp.spawnSync(path.join(r, 'node', 'node.exe'), [cli, ...bundled, ...process.argv.slice(2)], {stdio:'inherit',env});
 if(p.error) {console.error(p.error.message); process.exit(1);} process.exit(p.status === null ? 1 : p.status);
 '@
     if ($Product -eq 'pi') {
