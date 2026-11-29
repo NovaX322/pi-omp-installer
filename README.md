@@ -9,10 +9,12 @@ Windows x64 / ARM64 预览版。数字菜单可选 Pi、OMP 或两者，也支�
 也可在 CMD 中运行以下一行，联网下载引导脚本并打开安装菜单：
 
 ```bat
-powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; $p=Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('N')+'.ps1'); try { [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -UseBasicParsing 'https://pi-omp-installer.dim-stars.workers.dev/install.ps1' -OutFile $p -TimeoutSec 60; & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $p; exit $LASTEXITCODE } finally { Remove-Item -LiteralPath $p -ErrorAction SilentlyContinue }"
+powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; $p=Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('N')+'.ps1'); try { [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -UseBasicParsing 'https://github.com/NovaX322/pi-omp-installer/releases/download/v0.1.0/installer.ps1' -OutFile $p -TimeoutSec 60; & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $p; exit $LASTEXITCODE } finally { Remove-Item -LiteralPath $p -ErrorAction SilentlyContinue }"
 ```
 
-也可以在 Windows x64 上用 Go 1.24 或更新版本构建，再从 CMD 运行：
+也可以通过 [Cloudflare 下载页](https://pi-omp-installer.dim-stars.workers.dev/) 找到同一版本。
+
+在 Windows x64 上用 Go 1.24 或更新版本构建，再从 CMD 运行：
 
 ```bat
 mkdir dist
