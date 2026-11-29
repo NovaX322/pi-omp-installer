@@ -1,7 +1,7 @@
 const repository = 'https://github.com/NovaX322/pi-omp-installer';
 const release = 'v0.1.0';
 const downloads = `${repository}/releases/download/${release}`;
-const origin = 'https://pi-omp-installer.dim-stars.workers.dev';
+const origin = 'https://pi.103322.xyz';
 const bootstrapURL = `${downloads}/installer.ps1`;
 const bootstrapSHA256 = 'fb86e72803e958d0f16514f8edab26df4a863a2aecb6fe6e92b98cc150a990f5';
 const command = `powershell -nop -c "irm ${origin}/i|iex"`;
